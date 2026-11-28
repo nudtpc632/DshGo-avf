@@ -64,12 +64,12 @@
 <br>
 
 <a id="download"></a>
-<h3 align="center">下载 DSH Go</h3>
+<h3 align="center">下载 DSH Go AVF 版</h3>
 
-<p align="center">从 GitHub Releases 或官网下载页获取最新版 APK，常见手机选 arm64 包。</p>
+<p align="center">从本仓库 GitHub Releases 获取最新版 APK（当前 v1.4.1-avf.2，arm64）。推荐 noproot 版；需要 PRoot 兼容启动再选标准版。</p>
 
 <p align="center">
-  <a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="从 GitHub Releases 下载" src="https://img.shields.io/badge/GitHub%20Releases-%E4%B8%8B%E8%BD%BD%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://go.dshtui.com/download"><img alt="从官网下载页下载" src="https://img.shields.io/badge/go.dshtui.com-%E5%AE%98%E7%BD%91%E4%B8%8B%E8%BD%BD-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
+  <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="从 GitHub Releases 下载 AVF 版" src="https://img.shields.io/badge/GitHub%20Releases-%E4%B8%8B%E8%BD%BD%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="上游原版下载" src="https://img.shields.io/badge/%E4%B8%8A%E6%B8%B8%E5%8E%9F%E7%89%88-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
 </p>
 
 <p align="center">
@@ -208,7 +208,7 @@ DSH Go 提供聊天界面、本机运行环境和远程连接，是基于 [DeepS
 
 安装要求为 Android 8.0（API 26）及以上。Release 页面上的 **arm64** 安装包适用于常见的 64 位 Android 手机；x86_64 设备和模拟器用的 x64 包在发布说明末尾的「其他版本下载」里。仓库没有 32 位 ARM 构建。
 
-1. 从 [GitHub Releases](https://github.com/ccch1mneyyy/dsh-go/releases/latest) 或[官网下载页](https://go.dshtui.com/download)下载对应架构的 APK，并按系统提示允许该安装来源。
+1. 从[本仓库 GitHub Releases](https://github.com/nudtpc632/DshGo-avf/releases/latest)下载 arm64 APK（推荐 noproot 版），并按系统提示允许该安装来源。AVF 需设备支持系统虚拟机，且每次安装后按顶部横幅的 `pm grant` 命令授予虚拟机权限。
 2. 首次启动时，选择在本机安装运行环境，或连接远程主机。
 3. 为所选主机配置模型和所需凭据，再开始对话；部分远程渠道需要在主机侧配置。
 
