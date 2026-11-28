@@ -2,6 +2,28 @@
   <b>简体中文</b> · <a href="README.en.md">English</a>
 </p>
 
+> ## 📱 DSH Go AVF 版（本仓库）
+>
+> 本仓库是 [ccch1mneyyy/dsh-Go](https://github.com/ccch1mneyyy/dsh-Go) 的 **AVF 分支**：引擎跑在 Android 系统虚拟机（Android Virtualization Framework）里，与手机系统隔离。
+>
+> **最新版本：[v1.4.1-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.1-avf.2)**（DSH 引擎 0.2.2-rc.1，长城 pd2508 真机验证）
+>
+> | 下载 | 说明 |
+> |---|---|
+> | [dsh-go-1.4.1-avf.2-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.4.1-avf.2/dsh-go-1.4.1-avf.2-arm64-noproot.apk) | **推荐**：AVF-only，无 PRoot，约 833 MB |
+> | [dsh-go-1.4.1-avf.2-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.4.1-avf.2/dsh-go-1.4.1-avf.2-arm64.apk) | 标准版：含 PRoot 兼容启动，约 989 MB |
+>
+> **AVF 使用前提**：设备支持系统虚拟机（`/apex/com.android.virt`），且每次安装后需授予权限：
+> ```
+> adb shell pm grant io.github.ccch1mneyyy.dsh_app android.permission.MANAGE_VIRTUAL_MACHINE
+> adb shell pm grant io.github.ccch1mneyyy.dsh_app android.permission.USE_CUSTOM_VIRTUAL_MACHINE
+> ```
+> noproot 版授权后自动走 AVF；标准版还需在「设置 › 诊断 › 开发者选项」停止引擎后打开「虚拟机后端（AVF）」。
+>
+> ⚠️ v1.4.1-avf.1 / v1.4.0-avf.1 存在冷启动「安装未完成」与「出错了」缺陷（[issue #3](https://github.com/nudtpc632/DshGo-avf/issues/3)），安装包已下架，请使用 avf.2。旧版修复版：[v1.4.0-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.0-avf.2)。
+>
+> 以下为上游 README 原文。
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-zh-dark.webp">
