@@ -2,6 +2,28 @@
   <a href="README.md">简体中文</a> · <b>English</b>
 </p>
 
+> ## 📱 DSH Go AVF edition (this repository)
+>
+> This repository is the **AVF fork** of [ccch1mneyyy/dsh-Go](https://github.com/ccch1mneyyy/dsh-Go): the engine runs inside an Android system virtual machine (Android Virtualization Framework), isolated from the phone OS.
+>
+> **Latest release: [v1.4.1-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.1-avf.2)** (DSH engine 0.2.2-rc.1, verified on a Great Wall pd2508 device)
+>
+> | Download | Description |
+> |---|---|
+> | [dsh-go-1.4.1-avf.2-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.4.1-avf.2/dsh-go-1.4.1-avf.2-arm64-noproot.apk) | **Recommended**: AVF-only, no PRoot, ~833 MB |
+> | [dsh-go-1.4.1-avf.2-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.4.1-avf.2/dsh-go-1.4.1-avf.2-arm64.apk) | Standard: includes PRoot compatible launch, ~989 MB |
+>
+> **AVF prerequisites**: the device must support system VMs (`/apex/com.android.virt`), and after every install grant the permissions:
+> ```
+> adb shell pm grant io.github.ccch1mneyyy.dsh_app android.permission.MANAGE_VIRTUAL_MACHINE
+> adb shell pm grant io.github.ccch1mneyyy.dsh_app android.permission.USE_CUSTOM_VIRTUAL_MACHINE
+> ```
+> The noproot build uses AVF automatically once granted. The standard build also needs the "Virtual machine backend (AVF)" switch under Settings › Diagnostics › Developer options (stop the engine first).
+>
+> ⚠️ v1.4.1-avf.1 / v1.4.0-avf.1 had cold-start "installation incomplete" and permanent error-page defects ([issue #3](https://github.com/nudtpc632/DshGo-avf/issues/3)); their assets were removed — use avf.2. Fixed older line: [v1.4.0-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.0-avf.2).
+>
+> Below is the upstream README.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-en-dark.webp">
