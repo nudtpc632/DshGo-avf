@@ -64,12 +64,12 @@
 <br>
 
 <a id="download"></a>
-<h3 align="center">Download DSH Go</h3>
+<h3 align="center">Download DSH Go AVF edition</h3>
 
-<p align="center">Get the latest APK from GitHub Releases or the download page at go.dshtui.com. Most phones need the arm64 package.</p>
+<p align="center">Get the latest APK from this repository's GitHub Releases (currently v1.4.1-avf.2, arm64). The noproot build is recommended; pick the standard build if you need the PRoot compatible launch.</p>
 
 <p align="center">
-  <a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="Download from GitHub Releases" src="https://img.shields.io/badge/GitHub%20Releases-Download%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://go.dshtui.com/download"><img alt="Download from go.dshtui.com" src="https://img.shields.io/badge/go.dshtui.com-Download%20page-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
+  <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="Download AVF edition from GitHub Releases" src="https://img.shields.io/badge/GitHub%20Releases-Download%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="Upstream original download" src="https://img.shields.io/badge/Upstream%20original-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
 </p>
 
 <p align="center">
@@ -208,7 +208,7 @@ Capabilities depend on the host and connection. DSHarness Remote currently accep
 
 Installation requires Android 8.0 (API 26) or later. The **arm64** package on the Releases page is for typical 64-bit Android phones; the x64 package for x86_64 devices and emulators is under “Other builds” at the end of the release notes. This repository has no 32-bit ARM build.
 
-1. Download the APK for your device architecture from [GitHub Releases](https://github.com/ccch1mneyyy/dsh-go/releases/latest) or the [download page](https://go.dshtui.com/download), and follow Android's prompt to allow that installation source.
+1. Download the arm64 APK from [this repository's GitHub Releases](https://github.com/nudtpc632/DshGo-avf/releases/latest) (noproot build recommended), and follow Android's prompt to allow that installation source. AVF requires a device with system VM support; after every install, grant the VM permissions with the `pm grant` commands in the banner at the top.
 2. On first launch, choose an on-device runtime or a remote host.
 3. Configure a model and its credentials for the selected host, then start a conversation. Some remote providers must be configured on the host itself.
 
