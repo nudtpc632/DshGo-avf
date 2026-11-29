@@ -2,11 +2,13 @@
   <a href="README.md">简体中文</a> · <b>English</b>
 </p>
 
-> ## 📱 DSH Go AVF edition (this repository)
+> ## 📱 DSHGO-AVF (this repository's release)
 >
-> This repository is the **AVF fork** of [ccch1mneyyy/dsh-Go](https://github.com/ccch1mneyyy/dsh-Go): the engine runs inside an Android system virtual machine (Android Virtualization Framework), isolated from the phone OS.
+> **Naming boundary**: **DSH Go** is the upstream project's and app's original name ([upstream repository](https://github.com/ccch1mneyyy/dsh-Go)); **DSHGO-AVF** is this repository and its AVF release line, based on upstream DSH Go. After installation, the app still displays the name and branding "DSH Go".
 >
-> **Latest release: [v1.4.1-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.1-avf.2)** (DSH engine 0.2.2-rc.1, verified on a Great Wall pd2508 device)
+> DSHGO-AVF provides an Android Virtualization Framework (AVF) backend, isolated from the phone OS. The noproot build uses AVF only; the standard build offers both AVF and a PRoot-compatible launch. The version, downloads, and AVF instructions in this section apply only to DSHGO-AVF, not to upstream DSH Go.
+>
+> **Latest DSHGO-AVF release: [v1.4.1-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.1-avf.2)** (DSH engine 0.2.2-rc.1, verified on a Great Wall pd2508 device)
 >
 > | Download | Description |
 > |---|---|
@@ -22,7 +24,11 @@
 >
 > ⚠️ v1.4.1-avf.1 / v1.4.0-avf.1 had cold-start "installation incomplete" and permanent error-page defects ([issue #3](https://github.com/nudtpc632/DshGo-avf/issues/3)); their assets were removed — use avf.2. Fixed older line: [v1.4.0-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.0-avf.2).
 >
-> Below is the upstream README.
+<hr>
+
+<h2>Upstream DSH Go overview (not DSHGO-AVF release information)</h2>
+
+<p>The following content is retained from the upstream DSH Go README for its project overview and general feature documentation. "DSH Go" here refers to the upstream project/app name; upstream Releases, source, community, and issue links below belong to that project, not to DSHGO-AVF. Use the section above for DSHGO-AVF versions and downloads.</p>
 
 <p align="center">
   <picture>
@@ -64,9 +70,9 @@
 <br>
 
 <a id="download"></a>
-<h3 align="center">Download DSH Go AVF edition</h3>
+<h3 align="center">Download DSHGO-AVF</h3>
 
-<p align="center">Get the latest APK from this repository's GitHub Releases (currently v1.4.1-avf.2, arm64). The noproot build is recommended; pick the standard build if you need the PRoot compatible launch.</p>
+<p align="center">Download the DSHGO-AVF build maintained by this repository (currently v1.4.1-avf.2, arm64; the installed app still displays the name DSH Go). The noproot build is recommended; pick the standard build if you need the PRoot compatible launch.</p>
 
 <p align="center">
   <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="Download AVF edition from GitHub Releases" src="https://img.shields.io/badge/GitHub%20Releases-Download%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="Upstream original download" src="https://img.shields.io/badge/Upstream%20original-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>

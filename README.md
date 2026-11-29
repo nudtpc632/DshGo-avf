@@ -2,11 +2,13 @@
   <b>简体中文</b> · <a href="README.en.md">English</a>
 </p>
 
-> ## 📱 DSH Go AVF 版（本仓库）
+> ## 📱 DSHGO-AVF（本仓库发行版）
 >
-> 本仓库是 [ccch1mneyyy/dsh-Go](https://github.com/ccch1mneyyy/dsh-Go) 的 **AVF 分支**：引擎跑在 Android 系统虚拟机（Android Virtualization Framework）里，与手机系统隔离。
+> **名称边界**：**DSH Go** 是上游项目及应用的原名（[上游仓库](https://github.com/ccch1mneyyy/dsh-Go)）；**DSHGO-AVF** 是本仓库及其 AVF 发行版，基于上游 DSH Go 开发。安装后，应用桌面名称和界面品牌仍显示为「DSH Go」。
 >
-> **最新版本：[v1.4.1-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.1-avf.2)**（DSH 引擎 0.2.2-rc.1，长城 pd2508 真机验证）
+> DSHGO-AVF 为 Android 提供系统虚拟机（Android Virtualization Framework，AVF）运行后端，与手机系统隔离。noproot 版仅使用 AVF；标准版同时提供 AVF 与 PRoot 兼容启动。此处的版本号、下载链接和 AVF 使用说明仅适用于 DSHGO-AVF，不代表上游 DSH Go 的版本或安装包。
+>
+> **DSHGO-AVF 最新发行版：[v1.4.1-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.1-avf.2)**（DSH 引擎 0.2.2-rc.1，长城 pd2508 真机验证）
 >
 > | 下载 | 说明 |
 > |---|---|
@@ -22,7 +24,11 @@
 >
 > ⚠️ v1.4.1-avf.1 / v1.4.0-avf.1 存在冷启动「安装未完成」与「出错了」缺陷（[issue #3](https://github.com/nudtpc632/DshGo-avf/issues/3)），安装包已下架，请使用 avf.2。旧版修复版：[v1.4.0-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.0-avf.2)。
 >
-> 以下为上游 README 原文。
+<hr>
+
+<h2>上游 DSH Go 通用项目介绍（以下不是 DSHGO-AVF 发行信息）</h2>
+
+<p>以下内容保留自上游 DSH Go README，用于介绍上游项目及通用功能。文中「DSH Go」指上游项目/应用原名；其中上游 Releases、源码、社区和问题反馈链接均属于上游，不是 DSHGO-AVF 的下载或支持入口。DSHGO-AVF 的版本和安装包请以上方专属区域为准。</p>
 
 <p align="center">
   <picture>
@@ -64,9 +70,9 @@
 <br>
 
 <a id="download"></a>
-<h3 align="center">下载 DSH Go AVF 版</h3>
+<h3 align="center">下载 DSHGO-AVF</h3>
 
-<p align="center">从本仓库 GitHub Releases 获取最新版 APK（当前 v1.4.1-avf.2，arm64）。推荐 noproot 版；需要 PRoot 兼容启动再选标准版。</p>
+<p align="center">下载本仓库维护的 DSHGO-AVF 安装包（当前 v1.4.1-avf.2，arm64；安装后仍显示应用名 DSH Go）。推荐 noproot 版；需要 PRoot 兼容启动再选标准版。</p>
 
 <p align="center">
   <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="从 GitHub Releases 下载 AVF 版" src="https://img.shields.io/badge/GitHub%20Releases-%E4%B8%8B%E8%BD%BD%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="上游原版下载" src="https://img.shields.io/badge/%E4%B8%8A%E6%B8%B8%E5%8E%9F%E7%89%88-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
