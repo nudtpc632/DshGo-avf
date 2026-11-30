@@ -91,6 +91,7 @@ class AppUpdateState {
     this.noticeOnly = false,
     this.autoCheck = true,
     this.flavor,
+    this.noproot = false,
     this.check = UpdateCheckPhase.idle,
     this.checkFailure,
     this.latest,
@@ -138,6 +139,10 @@ class AppUpdateState {
   final AppVersion current;
   final ApkFlavor? flavor;
 
+  /// The installed build is AVF-only: offers take the `-noproot` asset so an
+  /// update keeps the runtime shape (issue #5).
+  final bool noproot;
+
   final UpdateCheckPhase check;
   final CheckFailure? checkFailure;
 
@@ -176,7 +181,7 @@ class AppUpdateState {
   /// The same release from another source counts: the API's `1.2.0` is the manifest's
   /// `1.2.0+N` ([AppVersion.compareTo] reads builds only when both have one).
   bool get isSkipped => latest != null && AppVersion.tryParse(skippedVersion)?.compareTo(latest!.version) == 0;
-  ReleaseAsset? get asset => noticeOnly ? null : latest?.apkFor(flavor);
+  ReleaseAsset? get asset => noticeOnly ? null : latest?.apkFor(flavor, noproot: noproot);
 
   /// What a download fetches in place of [asset]: the patch from the installed
   /// APK, unless one already failed for this release.
@@ -203,6 +208,7 @@ class AppUpdateState {
     bool? autoCheck,
     AppVersion? current,
     ApkFlavor? flavor,
+    bool? noproot,
     UpdateCheckPhase? check,
     CheckFailure? Function()? checkFailure,
     ReleaseInfo? Function()? latest,
@@ -228,6 +234,7 @@ class AppUpdateState {
     autoCheck: autoCheck ?? this.autoCheck,
     current: current ?? this.current,
     flavor: flavor ?? this.flavor,
+    noproot: noproot ?? this.noproot,
     check: check ?? this.check,
     checkFailure: checkFailure == null ? this.checkFailure : checkFailure(),
     latest: latest == null ? this.latest : latest(),
@@ -413,6 +420,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
       autoCheck: prefs.getBool(_autoKey) ?? true,
       current: current,
       flavor: flavor,
+      noproot: app?.avfOnly ?? false,
       skippedVersion: () => prefs.getString(_skippedKey),
       lastCheckedAt: ms(_checkedKey) == null ? null : DateTime.fromMillisecondsSinceEpoch(ms(_checkedKey)!),
       latest: () => latest,
@@ -707,8 +715,8 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   _Answer _compare(ReleaseInfo? a, ReleaseInfo? b) {
     if (a == null || b == null) return a == null && b == null ? _Answer.same : _Answer.changed;
     if (a.version.toString() != b.version.toString()) return _Answer.changed;
-    final x = a.apkFor(state.flavor);
-    final y = b.apkFor(state.flavor);
+    final x = a.apkFor(state.flavor, noproot: state.noproot);
+    final y = b.apkFor(state.flavor, noproot: state.noproot);
     if (x == null || y == null) return x == null && y == null ? _Answer.same : _Answer.changed;
     if (x.name != y.name) return _Answer.changed;
     if (x.sha256 != null && y.sha256 != null && x.sha256 != y.sha256) return _Answer.conflict;
@@ -720,8 +728,11 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   ReleaseInfo? _keepDigest(ReleaseInfo? offer) {
     final flavor = state.flavor;
     final known = state.asset?.sha256;
-    if (offer == null || flavor == null || known == null || offer.apkFor(flavor)?.sha256 != null) return offer;
-    return offer.withApkSha256(flavor, known);
+    if (offer == null || flavor == null || known == null ||
+        offer.apkFor(flavor, noproot: state.noproot)?.sha256 != null) {
+      return offer;
+    }
+    return offer.withApkSha256(flavor, known, noproot: state.noproot);
   }
 
   /// The offer on screen now names another digest for the same version and
@@ -760,7 +771,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     if (latest == null || flavor == null || !_offers(state, version, asset)) return false;
     final named = state.asset!.sha256;
     if (named != null) return named == sha256;
-    final pinned = latest.withApkSha256(flavor, sha256);
+    final pinned = latest.withApkSha256(flavor, sha256, noproot: state.noproot);
     state = state.copyWith(latest: () => pinned);
     unawaited(_prefs?.setString(_latestKey, jsonEncode(pinned.toManifestJson())));
     return true;

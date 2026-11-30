@@ -23,10 +23,13 @@ enum ApkFlavor {
 }
 
 /// File name of the APK for [version] and [flavor]: `dsh-go-1.2.0-arm64.apk`.
-/// No build number: GitHub rewrites `+` in asset names.
-String apkAssetName(AppVersion version, ApkFlavor flavor) => 'dsh-go-${version.name}-${flavor.name}.apk';
+/// No build number: GitHub rewrites `+` in asset names. [noproot] names the
+/// AVF-only variant (`…-arm64-noproot.apk`), which an AVF-only install must
+/// keep across updates (issue #5).
+String apkAssetName(AppVersion version, ApkFlavor flavor, {bool noproot = false}) =>
+    'dsh-go-${version.name}-${flavor.name}${noproot ? '-noproot' : ''}.apk';
 
-final _apkAssetPattern = RegExp(r'^dsh-go-(.+)-(arm64|x64)\.apk$');
+final _apkAssetPattern = RegExp(r'^dsh-go-(.+)-(arm64|x64)(-noproot)?\.apk$');
 
 /// What a manifest may name a file: it becomes a path in the download
 /// directory, so nothing that climbs out of it.
@@ -103,6 +106,7 @@ class ReleaseInfo {
     required this.version,
     required this.tag,
     required this.apks,
+    this.noprootApks = const {},
     this.notes = '',
     this.notesByLocale = const {},
     this.title,
@@ -115,6 +119,9 @@ class ReleaseInfo {
   final AppVersion version;
   final String tag;
   final Map<ApkFlavor, ReleaseAsset> apks;
+
+  /// The AVF-only (`-noproot`) asset per flavor, when the release ships one.
+  final Map<ApkFlavor, ReleaseAsset> noprootApks;
 
   /// Markdown.
   final String notes;
@@ -132,7 +139,11 @@ class ReleaseInfo {
   /// Deltas to each flavor's APK, by the installed APK they start from.
   final Map<ApkFlavor, List<ReleasePatch>> patches;
 
-  ReleaseAsset? apkFor(ApkFlavor? flavor) => flavor == null ? null : apks[flavor];
+  /// [flavor]'s APK; an AVF-only install ([noproot]) takes the `-noproot`
+  /// variant when the release has one, else the standard APK.
+  ReleaseAsset? apkFor(ApkFlavor? flavor, {bool noproot = false}) => flavor == null
+      ? null
+      : (noproot ? noprootApks[flavor] : null) ?? apks[flavor];
 
   /// [flavor]'s patch from the installed APK hashing to [installed].
   ReleasePatch? patchFor(ApkFlavor? flavor, String? installed) =>
@@ -140,13 +151,15 @@ class ReleaseInfo {
 
   /// This release with [flavor]'s APK under [sha256] (one taken from
   /// `SHA256SUMS`, or kept from an earlier answer). Unchanged without that APK.
-  ReleaseInfo withApkSha256(ApkFlavor flavor, String sha256) {
-    final apk = apks[flavor];
+  ReleaseInfo withApkSha256(ApkFlavor flavor, String sha256, {bool noproot = false}) {
+    final apk = (noproot ? noprootApks[flavor] : null) ?? apks[flavor];
     if (apk == null) return this;
+    final pinned = apk.withSha256(sha256);
     return ReleaseInfo(
       version: version,
       tag: tag,
-      apks: {...apks, flavor: apk.withSha256(sha256)},
+      apks: noproot && noprootApks.containsKey(flavor) ? apks : {...apks, flavor: pinned},
+      noprootApks: noproot && noprootApks.containsKey(flavor) ? {...noprootApks, flavor: pinned} : noprootApks,
       notes: notes,
       notesByLocale: notesByLocale,
       title: title,
@@ -198,6 +211,7 @@ ReleaseInfo parseGithubRelease(Object? json) {
   final version = tag is String ? AppVersion.tryParse(tag) : null;
   if (version == null) throw FormatException('unrecognised tag: $tag');
   final apks = <ApkFlavor, ReleaseAsset>{};
+  final noprootApks = <ApkFlavor, ReleaseAsset>{};
   Uri? checksums;
   for (final asset in (json['assets'] as List?)?.whereType<Map>() ?? const <Map>[]) {
     final name = asset['name'];
@@ -210,18 +224,24 @@ ReleaseInfo parseGithubRelease(Object? json) {
     final match = _apkAssetPattern.firstMatch(name);
     final flavor = ApkFlavor.fromName(match?.group(2));
     if (flavor == null) continue;
-    apks[flavor] = ReleaseAsset(
+    final entry = ReleaseAsset(
       name: name,
       url: url,
       size: (asset['size'] as num?)?.toInt(),
       sha256: normalizeSha256(asset['digest']),
     );
+    if (match!.group(3) != null) {
+      noprootApks[flavor] = entry;
+    } else {
+      apks[flavor] = entry;
+    }
   }
   final title = json['name'];
   return ReleaseInfo(
     version: version,
     tag: tag as String,
     apks: apks,
+    noprootApks: noprootApks,
     // Release bodies edited on github.com come with CRLF line ends.
     notes: (json['body'] as String? ?? '').replaceAll('\r\n', '\n'),
     title: title is String && title.trim().isNotEmpty ? title.trim() : null,
