@@ -3,6 +3,8 @@
 // beside them, 和角色聊天: 酒馆 alone, which needs neither, and the question
 // becomes 「想怎么用 dsh-Go？」.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +12,7 @@ import '../../l10n/l10n.dart';
 import '../../performance/performance_state.dart';
 import '../../runtime/local_footprint.dart';
 import '../../runtime/runtime_state.dart';
+import '../../state/android_features.dart';
 import '../common/pressable.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
@@ -59,6 +62,7 @@ class RuntimeChoiceView extends ConsumerStatefulWidget {
 
 class _RuntimeChoiceViewState extends ConsumerState<RuntimeChoiceView> {
   RuntimeOption? _picked;
+  bool _avf = false;
 
   @override
   Widget build(BuildContext context) {
@@ -131,14 +135,82 @@ class _RuntimeChoiceViewState extends ConsumerState<RuntimeChoiceView> {
           ),
         ],
         const Spacer(flex: 2),
+        // Where both backends ship (standard Android build), let the first
+        // install pick the run mode; the engine page can switch later.
+        if (selected == RuntimeOption.local && available && _bothBackends(ref))
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: _BackendChoice(
+              avf: _avf,
+              onChanged: (v) => setState(() => _avf = v),
+            ),
+          ),
         const SizedBox(height: 24),
         FilledButton(
           onPressed: switch (selected) {
-            RuntimeOption.local => widget.onLocal,
+            RuntimeOption.local => () {
+                if (_bothBackends(ref)) {
+                  unawaited(ref.read(runtimeBridgeProvider).setAvfEngine(_avf));
+                }
+                widget.onLocal();
+              },
             RuntimeOption.remote => widget.onRemote,
             RuntimeOption.tavern => onTavern,
           },
           child: Text(l10n.commonContinue),
+        ),
+      ],
+    );
+  }
+
+  /// Standard Android build: PRoot runtime and VM image both bundled, and the
+  /// device can run the VM (permissions granted).
+  bool _bothBackends(WidgetRef ref) {
+    final status = ref.watch(localRuntimeProvider).status;
+    return ref.watch(androidSystemFeaturesProvider) &&
+        status.avfEngineAvailable &&
+        status.bundledVersion != null;
+  }
+}
+
+/// Two quiet chips: compatible (PRoot) or virtual machine (AVF).
+class _BackendChoice extends StatelessWidget {
+  const _BackendChoice({required this.avf, required this.onChanged});
+
+  final bool avf;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.engineBackendTitle, style: Theme.of(context).textTheme.labelMedium),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: ChoiceChip(
+                label: Text(l10n.localEnvBackendProot),
+                selected: !avf,
+                onSelected: (_) => onChanged(false),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ChoiceChip(
+                label: Text(l10n.phoneLaunchAvf),
+                selected: avf,
+                onSelected: (_) => onChanged(true),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          avf ? l10n.localEnvBackendAvfHint : l10n.localEnvBackendProotHint,
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
     );

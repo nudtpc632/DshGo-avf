@@ -294,14 +294,41 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     /**
      * The opt-in AVF (virtual machine) backend, off by default; same rules as [setDirectEngine].
      * At most one launch method is on. Turning it on forgets an earlier failed AVF start.
+     *
+     * [migrate] copies DSH_HOME one way from the backend being left to the one
+     * being entered (the homes are separate; without the copy a switch looks
+     * like losing every provider and conversation). The source is kept intact.
      */
-    @Synchronized fun setAvfEngine(enabled: Boolean) {
+    @Synchronized fun setAvfEngine(enabled: Boolean, migrate: Boolean = false) {
         check(process == null && avfProcess == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }
         check(!enabled || avfEngineAvailable()) { "this device or build does not support the AVF backend" }
+        if (migrate && enabled != avfEngine().enabled) migrateHome(toAvf = enabled)
         val edit = prefs.edit().putBoolean(K_AVF_ENGINE, enabled).remove(K_AVF_FAILED)
         if (enabled) edit.putBoolean(K_DIRECT_ENGINE, false).putBoolean(K_TAWC_ENGINE, false)
         edit.apply()
         emitStatus()
+    }
+
+    /**
+     * One-way DSH_HOME copy on a backend switch. PRoot → AVF writes the prefs
+     * snapshot the next AVF start restores; AVF → PRoot writes the snapshot's
+     * files into the rootfs home. Failures abort the switch (the caller keeps
+     * the old backend) rather than stranding the user with an empty home.
+     */
+    private fun migrateHome(toAvf: Boolean) {
+        if (toAvf) {
+            val files = HomeMigration.exportProot(installer.rootfs, PhoneStorage.hostRoot())
+            if (files.isEmpty()) return
+            val json = HomeMigration.snapshotJson(files)
+            prefs.edit().putString("avf_dsh_home_state", json).commit()
+            log("[dsh-app] migrated ${files.size} DSH_HOME file(s) PRoot -> AVF", "system")
+        } else {
+            val files = HomeMigration.avfSnapshot(prefs.getString("avf_dsh_home_state", null))
+            if (files.isEmpty()) return
+            check(installer.rootfs.isDirectory) { "PRoot runtime not installed" }
+            val n = HomeMigration.importToProot(installer.rootfs, files)
+            log("[dsh-app] migrated $n DSH_HOME file(s) AVF -> PRoot", "system")
+        }
     }
 
     /** Selects a separate workspace index for the next launch; never opens either index here. */

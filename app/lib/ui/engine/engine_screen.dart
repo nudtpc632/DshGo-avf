@@ -27,6 +27,7 @@ import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import '../web/local_web_screen.dart';
 import 'engine_status.dart';
+import 'engine_backend_section.dart';
 import 'engine_capabilities.dart';
 import 'linux_section.dart';
 import 'local_uninstall.dart';
@@ -191,6 +192,9 @@ class EngineScreen extends ConsumerWidget {
             ),
             // iOS runs what the virtual shell can't in Linux, installed here on demand.
             if (Theme.of(context).platform == TargetPlatform.iOS) const LinuxSection(),
+            // PRoot ↔ AVF with a one-way home copy; only where both exist.
+            // Below the logs so the page's primary controls keep their place.
+            const EngineBackendSection(),
             SettingsSection(
               title: l10n.phoneEngineRuntime,
               children: [

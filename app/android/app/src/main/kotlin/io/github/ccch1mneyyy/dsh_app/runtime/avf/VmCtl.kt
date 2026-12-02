@@ -30,13 +30,42 @@ object VmCtl {
         return files.keys().asSequence().associateWith { files.getString(it) }
     }
 
+    /**
+     * Restores DSH_HOME files in request-line-sized batches: the guest drops
+     * any request line over 1 MB (vm-ctl), so a whole snapshot above that
+     * silently lost the restore ("empty response"). Each batch stays under
+     * the line limit; a single file too large for one line fails loudly.
+     */
     fun restore(cid: Int, files: Map<String, String>, port: Int = CTL_PORT): Int {
-        val payload = JSONObject()
-        files.forEach { (k, v) -> payload.put(k, v) }
-        val resp = request(cid, port, JSONObject().put("cmd", "restore").put("files", payload))
-        if (!resp.optBoolean("ok")) throw IOException("vm-ctl restore failed: ${resp.optString("error")}")
-        return resp.optInt("restored")
+        var restored = 0
+        var batch = LinkedHashMap<String, String>()
+        var batchBytes = 0
+        fun flush() {
+            if (batch.isEmpty()) return
+            val payload = JSONObject()
+            batch.forEach { (k, v) -> payload.put(k, v) }
+            val resp = request(cid, port, JSONObject().put("cmd", "restore").put("files", payload))
+            if (!resp.optBoolean("ok")) throw IOException("vm-ctl restore failed: ${resp.optString("error")}")
+            restored += resp.optInt("restored")
+            batch = LinkedHashMap()
+            batchBytes = 0
+        }
+        for ((rel, b64) in files) {
+            // JSON line overhead: key, quotes, colon, comma; round up generously.
+            val entryBytes = b64.length + rel.length + 8
+            if (entryBytes > MAX_REQUEST_LINE_BYTES) {
+                throw IOException("vm-ctl restore: file too large for one request line: $rel")
+            }
+            if (batchBytes + entryBytes > MAX_REQUEST_LINE_BYTES) flush()
+            batch[rel] = b64
+            batchBytes += entryBytes
+        }
+        flush()
+        return restored
     }
+
+    /** Under the guest's 1 MB request-line ceiling, with headroom for the envelope. */
+    private const val MAX_REQUEST_LINE_BYTES = 768 * 1024
 
     private fun request(cid: Int, port: Int, body: JSONObject): JSONObject {
         Vsock.connect(cid, port).use { conn ->

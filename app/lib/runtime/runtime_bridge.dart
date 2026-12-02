@@ -717,7 +717,11 @@ class RuntimeBridge {
   /// Takes effect on the next start; native code rejects changes while active.
   Future<void> setDirectEngine(bool enabled) => _methods.invokeMethod<void>('setDirectEngine', {'enabled': enabled});
   Future<void> setTawcEngine(bool enabled) => _methods.invokeMethod<void>('setTawcEngine', {'enabled': enabled});
-  Future<void> setAvfEngine(bool enabled) => _methods.invokeMethod<void>('setAvfEngine', {'enabled': enabled});
+
+  /// [migrate] copies DSH_HOME one way from the backend being left, so a
+  /// switch keeps providers and conversations (the homes are separate).
+  Future<void> setAvfEngine(bool enabled, {bool migrate = false}) =>
+      _methods.invokeMethod<void>('setAvfEngine', {'enabled': enabled, if (migrate) 'migrate': true});
 
   /// Output around the last failure, tokens masked.
   Future<List<String>> failureLog() async => (await _methods.invokeListMethod<String>('failureLog')) ?? const [];

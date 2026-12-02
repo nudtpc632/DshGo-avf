@@ -11965,6 +11965,15 @@ class L10nZh extends L10n {
   String get localEnvTavernDetail => '接回 DeepSeek 的对话也在这里 · 不用安装';
 
   @override
+  String get localEnvBackendProot => '兼容模式（PRoot）';
+
+  @override
+  String get localEnvBackendProotHint => '与手机共享内核，兼容性最好。之后可在「本机引擎」页切换。';
+
+  @override
+  String get localEnvBackendAvfHint => '独立 Linux 内核，与手机系统隔离。之后可在「本机引擎」页切换。';
+
+  @override
   String get marketDisclaimerTitle => '插件市场风险提示与免责声明';
 
   @override
@@ -14738,6 +14747,42 @@ class L10nZh extends L10n {
 
   @override
   String get phoneIosNeedsSetup => '运行器尚未就绪，请确认本机引擎和开发者环境已配置。';
+
+  @override
+  String get engineBackendTitle => '运行方式';
+
+  @override
+  String get engineBackendAvfOn => '正在使用虚拟机（AVF）：独立 Linux 内核，与手机系统隔离。关闭可切回兼容模式（PRoot）。';
+
+  @override
+  String get engineBackendAvfOff => '正在使用兼容模式（PRoot）。打开可切换到虚拟机（AVF）：独立 Linux 内核，与手机系统隔离。';
+
+  @override
+  String get engineBackendStopTitle => '先停止引擎？';
+
+  @override
+  String get engineBackendStopBody => '切换运行方式需要先停止本机引擎，进行中的对话会中断。停止后会继续询问是否迁移配置。';
+
+  @override
+  String get engineBackendToAvfTitle => '切换到虚拟机（AVF）';
+
+  @override
+  String get engineBackendToProotTitle => '切换到兼容模式（PRoot）';
+
+  @override
+  String get engineBackendMigrateBody => '两种运行方式的引擎数据相互独立。可以把当前运行方式里的模型配置、对话等复制到新运行方式（单向复制，原数据保留）。不复制则从新运行方式已有的数据继续。';
+
+  @override
+  String get engineBackendMigrateConfirm => '复制并切换';
+
+  @override
+  String get engineBackendSkipMigrate => '不复制，直接切换';
+
+  @override
+  String get engineBackendSwitched => '已切换运行方式，正在启动引擎';
+
+  @override
+  String get engineBackendFailed => '切换失败，运行方式未改变，请重试。';
 
   @override
   String get phoneTaskResultReady => '任务完成 · 查看结果';
