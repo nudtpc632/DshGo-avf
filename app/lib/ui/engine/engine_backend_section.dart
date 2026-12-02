@@ -104,8 +104,13 @@ class _EngineBackendSectionState extends ConsumerState<EngineBackendSection> {
       await ref.read(runtimeBridgeProvider).setAvfEngine(toAvf, migrate: choice == 'migrate');
       if (!mounted) return;
       showBriefNotice(context, l10n.engineBackendSwitched);
-      // Start right away so the switch is one gesture, not three.
-      unawaited(EngineControl.restart(ProviderScope.containerOf(context, listen: false)));
+      // The backend being entered may have no runtime installed yet (e.g. an
+      // AVF-only history): install first, then start. One gesture either way.
+      final container = ProviderScope.containerOf(context, listen: false);
+      unawaited(() async {
+        await ref.read(runtimeBridgeProvider).install();
+        await EngineControl.restart(container);
+      }());
     } catch (_) {
       if (mounted) showBriefNotice(context, l10n.engineBackendFailed);
     } finally {
