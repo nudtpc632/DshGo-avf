@@ -22230,6 +22230,24 @@ abstract class L10n {
   /// **'接回 DeepSeek 的对话也在这里 · 不用安装'**
   String get localEnvTavernDetail;
 
+  /// No description provided for @localEnvBackendProot.
+  ///
+  /// In zh, this message translates to:
+  /// **'兼容模式（PRoot）'**
+  String get localEnvBackendProot;
+
+  /// No description provided for @localEnvBackendProotHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'与手机共享内核，兼容性最好。之后可在「本机引擎」页切换。'**
+  String get localEnvBackendProotHint;
+
+  /// No description provided for @localEnvBackendAvfHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'独立 Linux 内核，与手机系统隔离。之后可在「本机引擎」页切换。'**
+  String get localEnvBackendAvfHint;
+
   /// No description provided for @marketDisclaimerTitle.
   ///
   /// In zh, this message translates to:
@@ -27275,6 +27293,78 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'运行器尚未就绪，请确认本机引擎和开发者环境已配置。'**
   String get phoneIosNeedsSetup;
+
+  /// No description provided for @engineBackendTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行方式'**
+  String get engineBackendTitle;
+
+  /// No description provided for @engineBackendAvfOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在使用虚拟机（AVF）：独立 Linux 内核，与手机系统隔离。关闭可切回兼容模式（PRoot）。'**
+  String get engineBackendAvfOn;
+
+  /// No description provided for @engineBackendAvfOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在使用兼容模式（PRoot）。打开可切换到虚拟机（AVF）：独立 Linux 内核，与手机系统隔离。'**
+  String get engineBackendAvfOff;
+
+  /// No description provided for @engineBackendStopTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'先停止引擎？'**
+  String get engineBackendStopTitle;
+
+  /// No description provided for @engineBackendStopBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换运行方式需要先停止本机引擎，进行中的对话会中断。停止后会继续询问是否迁移配置。'**
+  String get engineBackendStopBody;
+
+  /// No description provided for @engineBackendToAvfTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换到虚拟机（AVF）'**
+  String get engineBackendToAvfTitle;
+
+  /// No description provided for @engineBackendToProotTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换到兼容模式（PRoot）'**
+  String get engineBackendToProotTitle;
+
+  /// No description provided for @engineBackendMigrateBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'两种运行方式的引擎数据相互独立。可以把当前运行方式里的模型配置、对话等复制到新运行方式（单向复制，原数据保留）。不复制则从新运行方式已有的数据继续。'**
+  String get engineBackendMigrateBody;
+
+  /// No description provided for @engineBackendMigrateConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制并切换'**
+  String get engineBackendMigrateConfirm;
+
+  /// No description provided for @engineBackendSkipMigrate.
+  ///
+  /// In zh, this message translates to:
+  /// **'不复制，直接切换'**
+  String get engineBackendSkipMigrate;
+
+  /// No description provided for @engineBackendSwitched.
+  ///
+  /// In zh, this message translates to:
+  /// **'已切换运行方式，正在启动引擎'**
+  String get engineBackendSwitched;
+
+  /// No description provided for @engineBackendFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换失败，运行方式未改变，请重试。'**
+  String get engineBackendFailed;
 
   /// No description provided for @phoneTaskResultReady.
   ///

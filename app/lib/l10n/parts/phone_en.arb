@@ -703,5 +703,17 @@
   "phoneIosServiceHint": "Starts on demand after approval and stops when the task ends, closing the system’s “Automation Running” indicator.",
   "phoneIosSetupHint": "Keep LocalDevVPN connected. On first use, allow control for 30 minutes.",
   "phoneIosReturnHint": "Return to this conversation when the task finishes, then stop the phone-control service.",
-  "phoneIosNeedsSetup": "The runner is not ready. Check the local engine and developer setup."
+  "phoneIosNeedsSetup": "The runner is not ready. Check the local engine and developer setup.",
+  "engineBackendTitle": "Run mode",
+  "engineBackendAvfOn": "Using the virtual machine (AVF): its own Linux kernel, isolated from the phone. Turn off to switch back to compatible mode (PRoot).",
+  "engineBackendAvfOff": "Using compatible mode (PRoot). Turn on to switch to the virtual machine (AVF): its own Linux kernel, isolated from the phone.",
+  "engineBackendStopTitle": "Stop the engine first?",
+  "engineBackendStopBody": "Changing the run mode needs the local engine stopped; conversations in progress will be interrupted. You will then be asked about copying your data.",
+  "engineBackendToAvfTitle": "Switch to the virtual machine (AVF)",
+  "engineBackendToProotTitle": "Switch to compatible mode (PRoot)",
+  "engineBackendMigrateBody": "The two run modes keep separate engine data. You can copy providers, conversations and settings from the current mode into the new one (one-way copy; the original data is kept). Without the copy, the new mode continues from whatever data it already has.",
+  "engineBackendMigrateConfirm": "Copy and switch",
+  "engineBackendSkipMigrate": "Switch without copying",
+  "engineBackendSwitched": "Run mode switched; starting the engine",
+  "engineBackendFailed": "The switch failed; the run mode is unchanged. Try again."
 }

@@ -39,7 +39,7 @@ class _Bridge extends RuntimeBridge {
 
   final avfChanges = <bool>[];
   @override
-  Future<void> setAvfEngine(bool enabled) async => avfChanges.add(enabled);
+  Future<void> setAvfEngine(bool enabled, {bool migrate = false}) async => avfChanges.add(enabled);
 }
 
 void main() {

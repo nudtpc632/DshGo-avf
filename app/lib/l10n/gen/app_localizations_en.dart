@@ -12663,6 +12663,17 @@ class L10nEn extends L10n {
   String get localEnvTavernDetail => 'Bring DeepSeek chats over here too · nothing to install';
 
   @override
+  String get localEnvBackendProot => 'Compatible (PRoot)';
+
+  @override
+  String get localEnvBackendProotHint =>
+      'Shares the phone\'s kernel; best compatibility. Switch later on the engine page.';
+
+  @override
+  String get localEnvBackendAvfHint =>
+      'Its own Linux kernel, isolated from the phone. Switch later on the engine page.';
+
+  @override
   String get marketDisclaimerTitle => 'Plugin marketplace risks and disclaimer';
 
   @override
@@ -15566,6 +15577,46 @@ class L10nEn extends L10n {
 
   @override
   String get phoneIosNeedsSetup => 'The runner is not ready. Check the local engine and developer setup.';
+
+  @override
+  String get engineBackendTitle => 'Run mode';
+
+  @override
+  String get engineBackendAvfOn =>
+      'Using the virtual machine (AVF): its own Linux kernel, isolated from the phone. Turn off to switch back to compatible mode (PRoot).';
+
+  @override
+  String get engineBackendAvfOff =>
+      'Using compatible mode (PRoot). Turn on to switch to the virtual machine (AVF): its own Linux kernel, isolated from the phone.';
+
+  @override
+  String get engineBackendStopTitle => 'Stop the engine first?';
+
+  @override
+  String get engineBackendStopBody =>
+      'Changing the run mode needs the local engine stopped; conversations in progress will be interrupted. You will then be asked about copying your data.';
+
+  @override
+  String get engineBackendToAvfTitle => 'Switch to the virtual machine (AVF)';
+
+  @override
+  String get engineBackendToProotTitle => 'Switch to compatible mode (PRoot)';
+
+  @override
+  String get engineBackendMigrateBody =>
+      'The two run modes keep separate engine data. You can copy providers, conversations and settings from the current mode into the new one (one-way copy; the original data is kept). Without the copy, the new mode continues from whatever data it already has.';
+
+  @override
+  String get engineBackendMigrateConfirm => 'Copy and switch';
+
+  @override
+  String get engineBackendSkipMigrate => 'Switch without copying';
+
+  @override
+  String get engineBackendSwitched => 'Run mode switched; starting the engine';
+
+  @override
+  String get engineBackendFailed => 'The switch failed; the run mode is unchanged. Try again.';
 
   @override
   String get phoneTaskResultReady => 'Task complete · View result';

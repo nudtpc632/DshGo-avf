@@ -211,10 +211,15 @@ class RuntimePlugin :
             }
             "setAvfEngine" -> {
                 try {
-                    controller.setAvfEngine(call.argument<Boolean>("enabled") == true)
+                    controller.setAvfEngine(
+                        call.argument<Boolean>("enabled") == true,
+                        migrate = call.argument<Boolean>("migrate") == true,
+                    )
                     result.success(null)
                 } catch (error: IllegalStateException) {
                     result.error("launch_method_unavailable", error.message, null)
+                } catch (error: IllegalArgumentException) {
+                    result.error("home_migration_failed", error.message, null)
                 }
             }
             "failureLog" -> result.success(controller.failureLog())
