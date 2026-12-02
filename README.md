@@ -8,7 +8,7 @@
 >
 > DSHGO-AVF 为 Android 提供系统虚拟机（Android Virtualization Framework，AVF）运行后端，与手机系统隔离。noproot 版仅使用 AVF；标准版同时提供 AVF 与 PRoot 兼容启动。此处的版本号、下载链接和 AVF 使用说明仅适用于 DSHGO-AVF，不代表上游 DSH Go 的版本或安装包。
 >
-> **DSHGO-AVF 最新发行版：[v1.6.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.1)**（DSH 引擎 0.2.2-rc.1；本版先发后验，长城真机验证进行中）
+> **DSHGO-AVF 最新发行版：[v1.6.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.1)**（DSH 引擎 0.2.2-rc.1，长城 pd2508 真机验证通过）
 >
 > | 下载 | 说明 |
 > |---|---|

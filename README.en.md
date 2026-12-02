@@ -8,7 +8,7 @@
 >
 > DSHGO-AVF provides an Android Virtualization Framework (AVF) backend, isolated from the phone OS. The noproot build uses AVF only; the standard build offers both AVF and a PRoot-compatible launch. The version, downloads, and AVF instructions in this section apply only to DSHGO-AVF, not to upstream DSH Go.
 >
-> **Latest DSHGO-AVF release: [v1.6.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.1)** (DSH engine 0.2.2-rc.1; released ahead of on-device verification, Great Wall testing in progress)
+> **Latest DSHGO-AVF release: [v1.6.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.1)** (DSH engine 0.2.2-rc.1, verified on a Great Wall pd2508 device)
 >
 > | Download | Description |
 > |---|---|
