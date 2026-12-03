@@ -51,6 +51,7 @@ object Vsock {
     @JvmStatic private external fun connectNative(cid: Int, port: Int): Int
     @JvmStatic @JvmName("listenNative") private external fun listenNative(port: Int): Int
     @JvmStatic @JvmName("acceptNative") internal external fun acceptNative(fd: Int): Int
+    @JvmStatic @JvmName("shutdownNative") internal external fun shutdownNative(fd: Int): Int
     // internal: VsockConnection (same module) pumps the fd through these.
     // @JvmName pins the JVM name: Kotlin would otherwise mangle internal members
     // with a module suffix ($android_app_arm64Debug) that the JNI symbols lack.
@@ -65,14 +66,27 @@ class VsockListener internal constructor(private val fd: Int) : Closeable {
 
     /** Blocking accept; throws [IOException] when the listener is closed. */
     fun accept(): VsockConnection {
-        val c = Vsock.acceptNative(fd)
-        if (c < 0) throw IOException("vsock accept: ${Os.strerror(-c)}")
-        return VsockConnection(c)
+        while (true) {
+            val c = Vsock.acceptNative(fd)
+            if (c >= 0) return VsockConnection(c)
+            // -EAGAIN: poll timed out, no connection yet. Re-check closed so a
+            // stop() during the wait ends the loop instead of parking forever.
+            if (-c == OsConstants.EAGAIN) {
+                if (closed) throw IOException("vsock listener closed")
+                continue
+            }
+            throw IOException("vsock accept: ${Os.strerror(-c)}")
+        }
     }
 
     override fun close() {
         if (closed) return
         closed = true
+        // Wake the blocked accept() and release the bound port before close():
+        // close() alone leaves accept() parked on some kernels, and the port
+        // stays bound until that thread notices (PhoneBridge does the same for
+        // its local socket). A failed shutdown is not fatal; close still runs.
+        Vsock.shutdownNative(fd)
         Vsock.close(fd)
     }
 }

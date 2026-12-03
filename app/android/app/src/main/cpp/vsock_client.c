@@ -11,6 +11,7 @@
 #include <errno.h>
 #include <string.h>
 #include <unistd.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <linux/vm_sockets.h>
 
@@ -74,6 +75,17 @@ Java_io_github_ccch1mneyyy_dsh_1app_runtime_avf_Vsock_close(JNIEnv *env, jclass 
     close(fd);
 }
 
+// Shuts a socket down without closing it. On a listening fd this wakes a
+// blocked accept() and releases the bound port; close() alone leaves the
+// accept() parked on some kernels (same reason PhoneBridge shuts its local
+// socket down before closing). Returns 0, or -errno on failure.
+JNIEXPORT jint JNICALL
+Java_io_github_ccch1mneyyy_dsh_1app_runtime_avf_Vsock_shutdownNative(JNIEnv *env, jclass cls, jint fd) {
+    (void)env; (void)cls;
+    if (shutdown(fd, SHUT_RDWR) < 0) return -errno;
+    return 0;
+}
+
 // Binds a vsock listener on VMADDR_CID_ANY:[port] (the guest dials the host as
 // CID 2). Returns the listening fd (>= 0), or -errno on failure.
 JNIEXPORT jint JNICALL
@@ -95,10 +107,24 @@ Java_io_github_ccch1mneyyy_dsh_1app_runtime_avf_Vsock_listenNative(JNIEnv *env, 
 }
 
 // Accepts one guest connection on a listening fd; returns the connected fd
-// (>= 0), or -errno on failure. Blocking; the caller runs it on its own thread.
+// (>= 0), or -errno on failure. This kernel's vsock_accept() sleeps on sk_sleep
+// and is woken by neither shutdown() nor close() (the thread stays parked,
+// holding the bound port). poll() with a timeout lets the caller re-check its
+// running flag periodically; -EAGAIN means "no connection yet, retry".
 JNIEXPORT jint JNICALL
 Java_io_github_ccch1mneyyy_dsh_1app_runtime_avf_Vsock_acceptNative(JNIEnv *env, jclass cls, jint fd) {
     (void)env; (void)cls;
+    struct pollfd pfd;
+    pfd.fd = fd;
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+    int pr;
+    do {
+        pr = poll(&pfd, 1, 500);
+    } while (pr < 0 && errno == EINTR);
+    if (pr < 0) return -errno;
+    if (pr == 0) return -EAGAIN;
+    if (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)) return -EINVAL;
     int c = accept(fd, NULL, NULL);
     return c < 0 ? -errno : c;
 }

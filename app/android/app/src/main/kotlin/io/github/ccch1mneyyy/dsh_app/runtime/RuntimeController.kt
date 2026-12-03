@@ -1022,6 +1022,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 avf.stop()
                 synchronized(this) {
                     if (avfProcess === avf) avfProcess = null
+                    // The phone bridge's vsock listener (3083) belongs to this
+                    // launch: retire it here like onAvfExit/onExit do, or the
+                    // next AVF start binds a port the old bridge still holds.
+                    PhoneControl.get(app).onEngineStopped()
                     baseUrl = null
                     token = null
                     if (!resetting && phase == Phase.STOPPING) setPhase(Phase.INSTALLED)
