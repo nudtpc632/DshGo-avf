@@ -228,13 +228,18 @@ class AvfProcess(
     }
 
     fun stop() {
-        if (!vm.isAlive && forwarder == null) return
+        // egress may be the only listener left (VM died, forwarder already
+        // cleaned): skipping here would leak its vsock port into the next start.
+        if (!vm.isAlive && forwarder == null && egress == null) return
         stopping.set(true)
         generation.incrementAndGet()
         saveTask?.cancel(false)
         saveTask = null
-        saveState()
+        // Release the host listeners before the (possibly slow) DSH_HOME save:
+        // the save talks to vm-ctl over its own vsock connection, not through
+        // these listeners, and the next backend must not bind while they live.
         cleanupForwarder()
+        saveState()
         runCatching { vm.stop() }
         baseUrl = null
         token = null

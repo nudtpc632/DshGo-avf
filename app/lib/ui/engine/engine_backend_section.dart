@@ -63,7 +63,8 @@ class _EngineBackendSectionState extends ConsumerState<EngineBackendSection> {
     final l10n = context.l10n;
     final status = ref.read(localRuntimeProvider).status;
     // The switch itself needs the engine down; offer to stop it right here.
-    if (status.phase == RuntimePhase.running) {
+    // A still-stopping engine counts as running: the switch must wait for it.
+    if (status.phase == RuntimePhase.running || status.phase.isBusy) {
       final stop = await showAppDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
@@ -76,7 +77,14 @@ class _EngineBackendSectionState extends ConsumerState<EngineBackendSection> {
         ),
       );
       if (stop != true || !mounted) return;
-      await ref.read(localRuntimeProvider.notifier).stop();
+      // Wait for the native teardown: switching while the old backend still
+      // holds its vsock listeners makes the next AVF start fail with
+      // "Address already in use" and latch the failed-runtime flag.
+      final container = ProviderScope.containerOf(context, listen: false);
+      if (!await EngineControl.stopAndWait(container)) {
+        if (mounted) showBriefNotice(context, l10n.engineBackendFailed);
+        return;
+      }
       if (!mounted) return;
     }
     // Three outcomes: 'migrate', 'skip', or cancelled (cancel button / barrier).
