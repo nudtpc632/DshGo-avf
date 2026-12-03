@@ -29,13 +29,16 @@ $BB chmod 1777 /tmp
 # The ro root cannot take writes, so it is a tmpfs restored/persisted by vm-ctl.
 $BB mount -t tmpfs tmpfs /root/.dsh
 $BB chmod 700 /root/.dsh
+# The agent workspace lives on the ro root in the image; give it a writable
+# tmpfs sized to most of guest RAM (session-scoped, like /tmp; not persisted).
+$BB mount -t tmpfs -o size=1536m,mode=0755 tmpfs /root/workspace
 # Phone bridge.json is per-launch; the App restores it over vm-ctl at start.
 $BB mount -t tmpfs tmpfs /var/lib/dsh-app/phone
 $BB chmod 700 /var/lib/dsh-app/phone
 
 $BB ip link set lo up
 
-log "boot: $($BB uname -sr) root ro, tmpfs /dev /tmp /root/.dsh"
+log "boot: $($BB uname -sr) root ro, tmpfs /dev /tmp /root/.dsh /root/workspace"
 
 # Guest environment mirrors the PRoot launch template (runtime/lib/rtbuild.py
 # launch_template), minus the pnpm entries (not installed in the VM image).

@@ -32,7 +32,7 @@ VM_OUT="${VM_OUT:-$HERE/out-vm}"
 VM_WORK="$WORK/vm-$ABI"
 VM_PORT="${VM_PORT:-3080}"        # dsh web loopback port == vsock port
 VM_CTL_PORT=3081                  # vsock control port (guest TCP 13081)
-VM_MEMORY_MIB="${VM_MEMORY_MIB:-512}"
+VM_MEMORY_MIB="${VM_MEMORY_MIB:-2048}"
 GUEST_KERNEL_DEVICE="${GUEST_KERNEL_DEVICE:-/data/local/tmp/guest_kernel}"
 VM_ROOTFS_DEVICE="${VM_ROOTFS_DEVICE:-/data/local/tmp/rootfs-vm-$ABI.ext4}"
 # VM guest packages: no git (plugin installs are not supported in the VM yet);
@@ -181,7 +181,7 @@ m = {
         "params": "earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init",
         "memoryMib": $VM_MEMORY_MIB,
         "rootWritable": False,
-        "writableTmpfs": ["/tmp", "/dev", "/dev/shm", "/root/.dsh"],
+        "writableTmpfs": ["/tmp", "/dev", "/dev/shm", "/root/.dsh", "/root/workspace"],
     },
     "vsock": {
         "transportContract": "after writing the request the client MUST NOT shutdown(SHUT_WR); read the response until the peer closes. Guest-kernel vsock drops in-flight data after a write-half-close (small responses race, large responses almost always lost); both servers close their side after responding, so half-close is never needed.",
