@@ -2,6 +2,26 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 1.7.0-avf.2 · 2026-12-06
+
+### 中文
+
+- **修复：AVF 版「终端」页恒报「没能启动终端」（issue #31）。** guest init 从未挂载 devpts、也没有 `/dev/ptmx` 节点，node-pty 打开伪终端必然失败。本版补上 `mknod ptmx` + `mount devpts`（标准容器配方），终端页恢复正常。此缺陷自 AVF 后端引入起就存在，非 1.7.0 同步引入；PRoot 版不受影响。
+- 镜像重建：`r15-…-vm7f6780898bf1`（仅 init 变更，其余与 avf.1 一致）。
+
+#### 验证情况
+
+长城 pd2508（Android 16 / SDK 36）真机：覆盖安装 avf.1 → avf.2，新镜像自动换入；终端 bash 打开并执行 `uname -a` / `df -h /root/workspace`（1.5G tmpfs）/ `ls /dev/pts` 回显正常，多终端 tab 正常；强杀冷启动 ~6.6s、DSH_HOME 恢复、手机桥 vsock 重连、重启后终端再次可用。
+
+### English
+
+- **Fix: the AVF build's Terminal page always reported "couldn't start the terminal" (issue #31).** The guest init never mounted devpts nor created `/dev/ptmx`, so node-pty's openpty always failed. This release adds the standard ptmx + devpts mounts; terminals work. Present since the AVF backend landed; PRoot builds unaffected.
+- Image rebuilt: `r15-…-vm7f6780898bf1` (init change only).
+
+#### Testing
+
+Great Wall pd2508 (Android 16 / SDK 36): in-place upgrade avf.1 → avf.2, new image swapped in automatically; the bash terminal runs `uname -a` / `df -h /root/workspace` (1.5G tmpfs) / `ls /dev/pts` with correct output, multiple terminal tabs work; force-stop cold restart ~6.6s with DSH_HOME restore, phone bridge vsock reconnect, terminal works after restart.
+
 ## 1.7.0-avf.1 · 2026-12-06
 
 ### 中文
