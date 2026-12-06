@@ -5,6 +5,7 @@ import '../../l10n/l10n.dart';
 import '../../runtime/runtime_bridge.dart';
 import '../../runtime/runtime_state.dart';
 import '../common/brief_notice.dart';
+import '../phone/trace/phone_trace_page.dart';
 import 'settings_widgets.dart';
 
 /// Direct launch (off by default), tawcroot launch (on by default) and the AVF
@@ -78,6 +79,10 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
     return SettingsSection(
       title: l10n.phoneDeveloperOptions,
       children: [
+        SettingsTile(
+          title: '${l10n.phoneControlTitle} · ${l10n.activityTraceTitle}',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PhoneTracePage())),
+        ),
         // Only after a direct launch failed: a fallback already runs compatibly
         // and the switch's hint says so.
         if (status.directEngineEnabled && status.launchSelectedMode == 'direct' && status.launchFailureReason != null)

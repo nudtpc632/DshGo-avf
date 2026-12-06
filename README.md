@@ -8,12 +8,13 @@
 >
 > DSHGO-AVF 为 Android 提供系统虚拟机（Android Virtualization Framework，AVF）运行后端，与手机系统隔离。noproot 版仅使用 AVF；标准版同时提供 AVF 与 PRoot 兼容启动。此处的版本号、下载链接和 AVF 使用说明仅适用于 DSHGO-AVF，不代表上游 DSH Go 的版本或安装包。
 >
-> **DSHGO-AVF 最新发行版：[v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4)**（DSH 引擎 0.2.2-rc.1，长城 pd2508 真机验证通过）
+> **DSHGO-AVF 最新发行版：[v1.7.0-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.7.0-avf.1)**（同步上游 v1.7.0，DSH 引擎 0.2.2-rc.1，长城 pd2508 真机验证通过）
 >
 > | 下载 | 说明 |
 > |---|---|
-> | [dsh-go-1.6.1-avf.4-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.6.1-avf.4/dsh-go-1.6.1-avf.4-arm64-noproot.apk) | **推荐**：AVF-only，无 PRoot，约 836 MB |
-> | [dsh-go-1.6.1-avf.4-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.6.1-avf.4/dsh-go-1.6.1-avf.4-arm64.apk) | 标准版：含 PRoot 兼容启动，约 992 MB |
+> | [dsh-go-1.7.0-avf.1-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.7.0-avf.1/dsh-go-1.7.0-avf.1-arm64-noproot.apk) | **推荐**：AVF-only，无 PRoot，约 863 MB |
+>
+> 本版只发布 noproot（AVF-only）安装包；需要 PRoot 兼容启动的标准版请使用 [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4)（覆盖安装同签名，数据保留）。
 >
 > **AVF 使用前提**：设备支持系统虚拟机（`/apex/com.android.virt`），且每次安装后需授予权限：
 > ```
@@ -29,6 +30,8 @@
 > 🛠 v1.6.1-avf.3 修复「检查手机操控」在 root Shizuku 下恒报「系统拒绝了操作」的两处缺陷（[issue #24](https://github.com/nudtpc632/DshGo-avf/issues/24)），自检输入探针真机全 pass。
 >
 > 📦 v1.6.1-avf.4 扩大工作空间：AVF 虚拟机内存 512MB→2GB，`/root/workspace` 挂 1.5GB 可写内存盘（会话级，重启清空）；PRoot 工作空间随手机存储（数百 GB）。
+>
+> 🆕 v1.7.0-avf.1 同步上游 v1.7.0：手机操控快车道与技能脚本回放、语音通话后台/锁屏保持、伙伴小屋重塑、消息原地切换版本、内联读图与富文件预览、主题工作室升级；AVF 虚拟机镜像已按 1.7.0 补丁链重建。
 >
 > 🔔 自 v1.5.0-avf.1 起，App 内「检查更新」只认本仓库 Releases，可直接在 App 内升级（[issue #5](https://github.com/nudtpc632/DshGo-avf/issues/5)）；从 1.4.x 或上游原版升上来需手动安装一次（签名不同需先卸载）。
 >
@@ -52,7 +55,7 @@
 <p align="center">
   <a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="Android 8+" src="https://img.shields.io/badge/Android-8%2B-4B67B4?style=flat-square&logo=android&logoColor=white&labelColor=2B3245"></a>
   <a href="LICENSE"><img alt="许可证 AGPL-3.0" src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-AGPL--3.0-4B67B4?style=flat-square&labelColor=2B3245"></a>
-  <a href="https://forum.dshtui.com"><img alt="论坛" src="https://img.shields.io/badge/%E8%AE%BA%E5%9D%9B-forum.dshtui.com-4B67B4?style=flat-square&labelColor=2B3245"></a>
+  <a href="https://forum.chimneys.ai"><img alt="论坛" src="https://img.shields.io/badge/%E8%AE%BA%E5%9D%9B-forum.chimneys.ai-4B67B4?style=flat-square&labelColor=2B3245"></a>
   <a href="https://qm.qq.com/q/OEy2RqZnqY"><img alt="QQ 群 1132118290" src="https://img.shields.io/badge/QQ%20%E7%BE%A4-1132118290-4B67B4?style=flat-square&logo=tencentqq&logoColor=white&labelColor=2B3245"></a>
 </p>
 
@@ -81,7 +84,7 @@
 <a id="download"></a>
 <h3 align="center">下载 DSHGO-AVF</h3>
 
-<p align="center">下载本仓库维护的 DSHGO-AVF 安装包（当前 v1.6.1-avf.4，arm64；安装后仍显示应用名 DSH Go）。推荐 noproot 版；需要 PRoot 兼容启动再选标准版。</p>
+<p align="center">下载本仓库维护的 DSHGO-AVF 安装包（当前 v1.7.0-avf.1，arm64 noproot 版；安装后仍显示应用名 DSH Go）。需要 PRoot 兼容启动请使用 v1.6.1-avf.4 标准版。</p>
 
 <p align="center">
   <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="从 GitHub Releases 下载 AVF 版" src="https://img.shields.io/badge/GitHub%20Releases-%E4%B8%8B%E8%BD%BD%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="上游原版下载" src="https://img.shields.io/badge/%E4%B8%8A%E6%B8%B8%E5%8E%9F%E7%89%88-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
@@ -352,7 +355,7 @@ DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh --dry-run -f all
 
 ## 社区
 
-- **论坛**：[forum.dshtui.com](https://forum.dshtui.com)
+- **论坛**：[forum.chimneys.ai](https://forum.chimneys.ai)
 - **QQ 群**：`1132118290`（[点此加群](https://qm.qq.com/q/OEy2RqZnqY)）
 - **微信群**：扫下方二维码，过期请加 QQ 群
 
@@ -366,7 +369,7 @@ DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh --dry-run -f all
 
 ## 友情链接
 
-- **[DSH-TUI](https://dshtui.com/)**：同一作者的作品，面向 DeepSeek Harness 的交互式终端界面。手机上用 DSH Go，电脑上就用它——像素鲸鱼、实时状态、时间回溯，装上即开工（[GitHub](https://github.com/ccch1mneyyy/dsh-TUI)）。
+- **[DSH-TUI](https://tui.chimneys.ai/)**：同一作者的作品，面向 DeepSeek Harness 的交互式终端界面。手机上用 DSH Go，电脑上就用它——像素鲸鱼、实时状态、时间回溯，装上即开工（[GitHub](https://github.com/ccch1mneyyy/dsh-TUI)）。
 
 ## 授权范围与再发布
 
