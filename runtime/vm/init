@@ -21,6 +21,11 @@ $BB chmod 666 /dev/null /dev/zero /dev/urandom /dev/tty
 $BB chmod 600 /dev/console
 $BB mkdir -p /dev/shm /dev/pts
 $BB mount -t tmpfs tmpfs /dev/shm
+# PTYs for node-pty (the terminal page): ptmx master + devpts slaves. Without
+# these, openpty fails and every terminal/create reports "couldn't start".
+$BB mknod /dev/ptmx c 5 2
+$BB chmod 666 /dev/ptmx
+$BB mount -t devpts devpts /dev/pts -o gid=5,mode=620,ptmxmode=666
 
 $BB mount -t tmpfs tmpfs /tmp
 $BB chmod 1777 /tmp
