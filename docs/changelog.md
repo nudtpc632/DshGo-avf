@@ -2,6 +2,28 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 1.7.0-avf.4 · 2026-12-06
+
+### 中文
+
+- **工作空间 1.5G → 2G，虚拟机内存 2G → 3G（issue #35，方案 C）。** workspace 是内存盘（tmpfs），上限受 guest 内存约束；3G 内存给引擎留 ~1G 余量（原 ~512M）。未写入的上限不占宿主内存（balloon page reporting）。
+- 工作空间仍是会话级：重启清空；持久数据（模型配置、对话）在 DSH_HOME 快照，不受影响。
+- 镜像重建：`r15-…-vm388502abf7c9`。
+
+#### 验证情况
+
+长城 pd2508（Android 16）真机：覆盖安装 avf.3 → avf.4；`df -h /root/workspace` = 2.0G、MemTotal ≈ 3G、nproc = 2；600MB dd 写入 1.49s（423 MB/s），写入后 df 30%，删除即释放；强杀冷启动 ~8.6s、17 文件配置恢复、手机桥重连；宿主 MemAvailable ~23.5G，无可感知压力。
+
+### English
+
+- **Workspace 1.5G → 2G, guest memory 2G → 3G (issue #35, plan C).** The workspace is a tmpfs capped by guest RAM; 3G leaves ~1G for the engine (was ~512M). Unwritten caps cost the host nothing (balloon page reporting).
+- The workspace stays session-scoped (cleared on restart); persistent data lives in DSH_HOME snapshots.
+- Image rebuilt: `r15-…-vm388502abf7c9`.
+
+#### Testing
+
+Great Wall pd2508 (Android 16): in-place upgrade avf.3 → avf.4; `df -h /root/workspace` = 2.0G, MemTotal ~3G, nproc = 2; a 600MB dd write in 1.49s (423 MB/s), df 30% while written, freed on delete; force-stop cold restart ~8.6s with 17-file configuration restore and phone bridge reconnect; host MemAvailable ~23.5G, no perceptible pressure.
+
 ## 1.7.0-avf.3 · 2026-12-06
 
 ### 中文
