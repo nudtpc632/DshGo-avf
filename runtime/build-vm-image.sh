@@ -32,7 +32,7 @@ VM_OUT="${VM_OUT:-$HERE/out-vm}"
 VM_WORK="$WORK/vm-$ABI"
 VM_PORT="${VM_PORT:-3080}"        # dsh web loopback port == vsock port
 VM_CTL_PORT=3081                  # vsock control port (guest TCP 13081)
-VM_MEMORY_MIB="${VM_MEMORY_MIB:-2048}"
+VM_MEMORY_MIB="${VM_MEMORY_MIB:-3072}"
 GUEST_KERNEL_DEVICE="${GUEST_KERNEL_DEVICE:-/data/local/tmp/guest_kernel}"
 VM_ROOTFS_DEVICE="${VM_ROOTFS_DEVICE:-/data/local/tmp/rootfs-vm-$ABI.ext4}"
 # VM guest packages: no git (plugin installs are not supported in the VM yet);
