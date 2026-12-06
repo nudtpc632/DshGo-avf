@@ -33,6 +33,10 @@ class AvfVm(private val image: AvfImage) {
         val console = File(image.baseDir, "vm-console.log")
         val argv = listOf(
             VM_TOOL, "run", "--name", NAME,
+            // match_host exposes the host topology; the guest caps itself with
+            // maxcpus=2 (boot params in vm-manifest.json), so the engine gets
+            // 2 vCPUs regardless of how many cores the phone has.
+            "--cpu-topology", "match_host",
             "--debug", "full",
             "--console", console.absolutePath,
             image.configFile.absolutePath,
