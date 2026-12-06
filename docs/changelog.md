@@ -2,6 +2,28 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 1.7.0-avf.3 · 2026-12-06
+
+### 中文
+
+- **AVF 虚拟机 2 vCPU + 2GB 内存（issue #33）。** `vm run --cpu-topology match_host` + 内核参数 `maxcpus=2`：任意宿主上 guest 都是 2 核（此前 1 核）；内存保持 2GB。
+- **根分区余量修正。** 只读根镜像 ext4 余量 25%→50%（768M→924M）：`df /` 从 90%（剩 77M）降到 74%（剩 229M），agent 不再误报「磁盘紧张」。根分区只读，可写工作区仍在 1.5G tmpfs。
+- 镜像重建：`r15-…-vm2f836216cb6c`。
+
+#### 验证情况
+
+长城 pd2508（Android 16）真机：覆盖安装 avf.2 → avf.3；guest `smp: Brought up 1 node, 2 CPUs`、终端 `nproc`=2、MemTotal≈2G、`df -h /` 74%/229M 可用；Qwen4 Max 聊天完整跑通（含命令审批流程）；强杀冷启动 ~7.6s、配置恢复、手机桥重连、终端正常。
+
+### English
+
+- **2 vCPUs + 2GB for the AVF guest (issue #33)** (was 1 vCPU): `--cpu-topology match_host` capped by the `maxcpus=2` boot param.
+- **Roomier read-only root**: ext4 headroom 25%→50% (768M→924M); `df /` drops from 90% to 74% (229M free) so the agent no longer reports a nearly-full disk. The writable workspace stays on the 1.5G tmpfs.
+- Image rebuilt: `r15-…-vm2f836216cb6c`.
+
+#### Testing
+
+Great Wall pd2508 (Android 16): in-place upgrade avf.2 → avf.3; guest brings up 2 CPUs, terminal `nproc`=2, MemTotal ~2G, `df -h /` 74% with 229M free; a full Qwen4 Max chat round-trip including the command-approval flow; force-stop cold restart ~7.6s with configuration restore, phone bridge reconnect, terminal working.
+
 ## 1.7.0-avf.2 · 2026-12-06
 
 ### 中文
