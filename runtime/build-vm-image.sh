@@ -135,8 +135,10 @@ fakeroot sh -c '
   cp "$7/relay.cjs" "$7/diagnostics-policy.mjs" "$7/phone.patch.yml" "$2/opt/dsh-app/phone/"
   chmod 0644 "$2/opt/dsh-app/phone/"*
   chmod 0700 "$2/var/lib/dsh-app/phone"
-  # size: unpacked bytes + 25% headroom (ext4 metadata, journal, inode tables)
-  blocks=$(( ($(du -sb "$2" | cut -f1) * 5 / 4 + 4095) / 4096 ))
+  # size: unpacked bytes + 50% headroom. 25% left the ro root ~90% full after
+  # ext4 metadata/journal/inode tables (~77M free of 768M); the root is read-only
+  # so the slack costs image bytes only, and keeps df from alarming the agent.
+  blocks=$(( ($(du -sb "$2" | cut -f1) * 3 / 2 + 4095) / 4096 ))
   mkfs.ext4 -q -F -d "$2" -b 4096 -m 0 "$6" "$blocks"
 ' sh "$archive" "$staging" "$HERE/vm/init" "$VM_WORK/vsock-tcp-bridge" "$HERE/vm/vm-ctl.mjs" "$img" "$PHONE_DIR"
 
@@ -147,7 +149,7 @@ import json, sys
 out, kernel, rootfs, mem = sys.argv[1:5]
 cfg = {
     "kernel": kernel,
-    "params": "earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init",
+    "params": "earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init maxcpus=2",
     "memory_mib": int(mem),
     "platform_version": "1.0",
     "disks": [{"partitions": [{"label": "rootfs", "path": rootfs}], "writable": False}],
@@ -178,7 +180,7 @@ m = {
     "dshGoBridge": {"version": "$bridge_version", "path": "/opt/dsh-go/dsh-go-bridge"},
     "boot": {
         "kernel": "$GUEST_KERNEL_DEVICE",
-        "params": "earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init",
+        "params": "earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init maxcpus=2",
         "memoryMib": $VM_MEMORY_MIB,
         "rootWritable": False,
         "writableTmpfs": ["/tmp", "/dev", "/dev/shm", "/root/.dsh", "/root/workspace"],
