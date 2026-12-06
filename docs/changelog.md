@@ -2,6 +2,30 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 1.7.0-avf.1 · 2026-12-06
+
+### 中文
+
+- **同步上游 v1.7.0。** 手机操控快车道与技能脚本回放、语音通话后台/锁屏保持、伙伴小屋重塑与看屏陪伴升级、消息原地切换版本、内联读图与富文件预览、主题工作室升级等上游 1.7.0 全部功能与修复（见下方 1.7.0 条目）。AVF 后端、noproot 构建与本仓库自更新（issue #5）保留。
+- **AVF 虚拟机镜像按 1.7.0 补丁链重建**（r15-…-vm5cef5994b1f0）：新增 companion-screen-lines / phone-task-* / piai-google-tool-signature 等 8 个 android 补丁与 dsh-go-bridge 更新；引擎版本不变（DSH 0.2.2-rc.1）。
+- **仅发布 noproot（AVF-only）安装包**；需要 PRoot 兼容启动请使用 v1.6.1-avf.4 标准版。
+- 构建预检接受 AVF-only（无 rootfs）清单；更新测试跟随上游 chimneys.ai 域名迁移。
+
+#### 验证情况
+
+长城 pd2508（Android 16 / SDK 36）真机：覆盖安装 1.6.1-avf.5 → 1.7.0-avf.1，`pm grant` 后 AVF 冷启动约 6.8s 就绪，115 个 DSH_HOME 文件恢复（模型配置、4 个会话保留）；强杀重启后配置完整恢复、手机桥 vsock 重连；vm-ctl status / token 换取 cookie / 桥 capabilities / inventory / 1.7.0 新增 screen-lines 路由均实测通过。主机：flutter analyze 干净、flutter test 全量、dsh_client（2102 过）、dsh_remote（670 过）、runtime node 测试 2525 过 / 0 失败（node 24.22.1，ext4）、l10n 与指南检查通过。
+
+### English
+
+- **Synced upstream v1.7.0.** All upstream 1.7.0 features and fixes (see the 1.7.0 entry below): phone-control fast lane and scripted skill replay, background/lock-screen voice calls, the redesigned companion room, in-place message version switching, inline image-read and rich file previews, the expanded Theme Studio. The AVF backend, noproot builds and this repo's self-update (issue #5) are preserved.
+- **AVF guest image rebuilt with the 1.7.0 patch chain** (r15-…-vm5cef5994b1f0): 8 new android-target patches (companion-screen-lines / phone-task-* / piai-google-tool-signature etc.) plus dsh-go-bridge updates; engine version unchanged (DSH 0.2.2-rc.1).
+- **Only the noproot (AVF-only) APK ships in this release**; for the PRoot compatible launch use the v1.6.1-avf.4 standard build.
+- The release preflight accepts AVF-only (no-rootfs) manifests; update tests follow the upstream chimneys.ai domain migration.
+
+#### Testing
+
+Great Wall pd2508 (Android 16 / SDK 36): in-place upgrade 1.6.1-avf.5 → 1.7.0-avf.1, AVF cold start ready in ~6.8s after `pm grant`, 115 DSH_HOME files restored (model providers and 4 sessions kept); a force-stop restart restores the configuration fully and the phone bridge reconnects over vsock; vm-ctl status, token→cookie exchange, bridge capabilities/inventory and the new 1.7.0 screen-lines route all verified on-device. Host: flutter analyze clean, full flutter test, dsh_client (2102 pass), dsh_remote (670 pass), runtime node tests 2525 pass / 0 fail (node 24.22.1, ext4), l10n and guide checks pass.
+
 ## 未发布 · Unreleased
 
 ### 中文
