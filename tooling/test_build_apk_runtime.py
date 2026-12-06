@@ -201,6 +201,16 @@ apk.write_bytes(b'fake APK: shell flow only')
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(len(self.calls()), 1)
 
+    def test_avf_only_schema1_without_rootfs_passes_preflight(self):
+        path, data = self.make_bundle("arm64", 1)
+        for key in ("rootfs", "rootfsBytes", "rootfsSha256"):
+            del data[key]
+        (path.parent / "rootfs-arm64-v8a.tar.xz").unlink()
+        path.write_text(json.dumps(data))
+        result = self.run_script("-f", "arm64")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.calls()), 1)
+
     def test_all_complete_flavors_build_with_one_number(self):
         self.make_bundle("arm64", 1)
         self.make_bundle("x64", 2)

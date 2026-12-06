@@ -51,8 +51,10 @@ def check_bundle(flavor):
     if schema == 1:
         if "layers" in manifest:
             raise ValueError(f"{manifest_path}: schema 1 must not contain layers")
-        archives = [("rootfs", {"asset": manifest["rootfs"],
-                     "bytes": manifest["rootfsBytes"], "sha256": manifest["rootfsSha256"]})]
+        # No rootfs archive: an AVF-only (noproot) build; the VM image is the runtime.
+        archives = [] if "rootfs" not in manifest else [
+            ("rootfs", {"asset": manifest["rootfs"],
+             "bytes": manifest["rootfsBytes"], "sha256": manifest["rootfsSha256"]})]
     else:
         if any(key in manifest for key in ("rootfs", "rootfsSha256", "rootfsFormat")):
             raise ValueError(f"{manifest_path}: schema 2 must not contain a single rootfs archive")
