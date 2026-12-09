@@ -33,6 +33,19 @@ class BuildApkRuntimeTest(unittest.TestCase):
         tawcroot = self.root / "runtime/tawcroot"
         tawcroot.mkdir(parents=True)
         (tawcroot / "build.py").write_text("import os, sys\nsys.exit(int(os.environ.get('TAWCROOT_EXIT', '0')))\n")
+        # Stand-in for runtime/vm/build-vsock-jni.sh: notes each ABI; VSOCK_EXIT decides
+        # whether it "builds", and on success writes a placeholder library like the real one.
+        # The real script derives its output from its own location, so the stand-in does too.
+        vm = self.root / "runtime/vm"
+        vm.mkdir(parents=True)
+        self.vsock_file = self.root / "vsock-builds.txt"
+        (vm / "build-vsock-jni.sh").write_text(
+            "#!/bin/sh\n"
+            'printf "%s\\n" "$1" >> "$RUNTIME_GATE_TEST_VSOCK"\n'
+            '[ "${VSOCK_EXIT:-0}" = 0 ] || exit "$VSOCK_EXIT"\n'
+            'here="$(CDPATH= cd "$(dirname "$0")" && pwd)"\n'
+            'mkdir -p "$here/../out-vm/jniLibs/$1"\n'
+            'printf "fixture %s" "$1" > "$here/../out-vm/jniLibs/$1/libvsock_client.so"\n')
         # Stand-in for tooling/check_apk_jni.py: notes each APK; JNI_CHECK_EXIT decides whether it passes.
         self.jni_file = self.root / "jni-checks.txt"
         (self.root / "tooling/check_apk_jni.py").write_text(
@@ -68,7 +81,8 @@ apk.write_bytes(b'fake APK: shell flow only')
         aapt.chmod(0o755)
         self.env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"],
                         RUNTIME_GATE_TEST_CALLS=str(self.calls_file), RUNTIME_GATE_TEST_JNI=str(self.jni_file),
-                        RUNTIME_GATE_TEST_PACK=str(self.pack_file), DSH_COMPANION_PACK=str(pack))
+                        RUNTIME_GATE_TEST_PACK=str(self.pack_file), RUNTIME_GATE_TEST_VSOCK=str(self.vsock_file),
+                        DSH_COMPANION_PACK=str(pack))
 
     def run_script(self, *args, keep_daemon=True):
         self.calls_file.unlink(missing_ok=True)
@@ -276,6 +290,33 @@ apk.write_bytes(b'fake APK: shell flow only')
         result = self.run_script("--debug", "-f", "arm64")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("tawcroot launch option will be unavailable", result.stderr)
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_vsock_jni_is_rebuilt_for_every_flavor_before_flutter(self):
+        self.make_bundle("arm64", 1)
+        self.make_bundle("x64", 1)
+        result = self.run_script("-f", "all")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.vsock_file.read_text().splitlines(), ["arm64-v8a", "x86_64"])
+        for abi in ("arm64-v8a", "x86_64"):
+            so = self.root / "runtime/out-vm/jniLibs" / abi / "libvsock_client.so"
+            self.assertEqual(so.read_bytes(), f"fixture {abi}".encode())
+
+    def test_release_needs_vsock_jni_and_a_stale_library_is_removed(self):
+        self.make_bundle("arm64", 1)
+        # A stale library from an earlier build must never survive a failed rebuild.
+        stale = self.root / "runtime/out-vm/jniLibs/arm64-v8a/libvsock_client.so"
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b"stale")
+        self.env["VSOCK_EXIT"] = "1"
+        self.assert_blocked(self.run_script("--release", "-f", "arm64"), "libvsock_client.so did not build")
+        self.assertFalse(stale.exists())
+        # Debug goes on without the library, but still never packages the stale one.
+        stale.write_bytes(b"stale")
+        result = self.run_script("--debug", "-f", "arm64")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("AVF backend will be unavailable", result.stderr)
+        self.assertFalse(stale.exists())
         self.assertEqual(len(self.calls()), 1)
 
     def test_debug_and_profile_keep_allowing_no_runtime(self):
