@@ -1,0 +1,26 @@
+diff --git a/entry/src/init.sh b/entry/src/init.sh
+index 88a0b49..768ee15 100644
+--- a/entry/src/init.sh
++++ b/entry/src/init.sh
+@@ -14,6 +14,21 @@ echo
+ 
+ cd ~
+ 
++# Honor an explicit init= from the kernel command line before the distro
++# hand-off below. A rootfs can ship its own PID 1 (for example an AVF guest
++# image); when it does, it expects to own the rest of the boot.
++if [ -r /proc/cmdline ]; then
++    read -r cmdline < /proc/cmdline
++    for arg in $cmdline; do
++        case $arg in
++            init=/*)
++                init_path=${arg#init=}
++                [ -x "$init_path" ] && exec "$init_path"
++                ;;
++        esac
++    done
++fi
++
+ # OpenRC's init does not consume /etc/inittab, so an installed openrc binary
+ # is the compatibility signal for an OpenRC rootfs. Hand off for it even when
+ # inittab is absent. BusyBox init, by contrast, trusts /etc/inittab without

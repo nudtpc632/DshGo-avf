@@ -1,0 +1,14 @@
+{
+  "project": "openkylin/x-kernel",
+  "repo": "https://gitee.com/openkylin/x-kernel",
+  "branch": "agentos-dev",
+  "commit": "4ae603fba9bff3c4848d64795ba2dfdd4bd73f34",
+  "defconfig": "runtime/xkernel/avf_defconfig",
+  "defconfigSha256": "7ef74f83257fbb4ea770f454fb7d207d645627a152f7abebd7e0c4f17e587bcc",
+  "patches": [
+    {
+      "file": "runtime/xkernel/patches/0001-init-cmdline.patch",
+      "sha256": "93738d33d9f60f4839b706140be7f51678a1a58baf9d3c8a7ded8acf024eddf5"
+    }
+  ]
+}
