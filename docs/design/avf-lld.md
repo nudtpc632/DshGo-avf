@@ -37,32 +37,36 @@ journal/inode 表），`mkfs.ext4 -q -F -d staging -b 4096 -m 0`。
 
 ```json
 {
-  "kernel": "/apex/com.android.virt/etc/fs/microdroid_kernel",
-  "params": "earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init",
-  "memory_mib": 512,
+  "kernel": "<installed>/kernel.bin",
+  "params": "console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2",
+  "memory_mib": 3072,
   "platform_version": "1.0",
-  "disks": [{"partitions": [{"label": "rootfs", "path": "<installed>/rootfs.ext4"}], "writable": false}]
+  "disks": [{"image": "<installed>/rootfs.ext4", "writable": false}]
 }
 ```
 
-要点（真机定论）：
-- **必须显式 `init=/init`**：该内核 root= 模式只试 /sbin/init、/etc/init、
-  /bin/init、/bin/sh，不试 /init（/init 仅 initramfs 语义）。
-- **earlycon 必须 uart8250,mmio,0x3f8**（pl011 无输出）；console=hvc0。
-- crosvm 自动给裸 ext4 包 GPT → guest 见 vda（整盘）+ **vda1（分区，fs 在这）**。
+要点（真机定论 + X-Kernel 适配）：
+- **必须显式 `init=/init`**：guest 的 `/init` 是 PID 1。X-Kernel 的内嵌 init 通过
+  `runtime/xkernel/patches/0001-init-cmdline.patch` 识别该参数并 exec；microdroid
+  的 root= 模式只试 /sbin/init、/etc/init、/bin/init、/bin/sh。
+- **console=ttyS0**：X-Kernel 的控制台是 ns16550（DT 里 0x3f8），没有 virtio-console
+  驱动；crosvm 的 `--console` 文件仍能抓到输出。
+- **raw 根盘 + root=/dev/vda**：X-Kernel 不解析 GPT；`disks` 必须用 `image` 而不是
+  `partitions`，否则 guest 看到的是带分区表的整盘，ext4 挂载失败。
 - `writable:false` + `ro`：可写盘彻底不可用（virtmgr 磁盘 fd 恒 O_RDONLY）。
-- kernel 路径由 AvfImage.install 在设备上定位（virt APEX），不随 APK。
+- kernel 由 `runtime/xkernel/build.sh` 从钉死的 X-Kernel 提交编译，随 APK 的
+  `assets/runtime-avf/kernel.bin` 分发，由 AvfImage.install 复制到 filesDir。
 - `platform_version:"1.0"` 必填。
 
 ### 1.3 guest init（PID 1，busybox sh）
 
 执行顺序（`runtime/vm/init`）：
 
-1. mount proc /proc、sysfs /sys。
-2. **tmpfs /dev**（devtmpfs 在此内核不可用）+ mknod null(1,3)/zero(1,5)/
-   urandom(1,9)/console(5,1)/tty(5,0)，chmod 666（console 600）；
-   mkdir /dev/shm /dev/pts，tmpfs /dev/shm。
-3. tmpfs /tmp（1777）。
+1. mount proc /proc、sysfs /sys（已挂则跳过）。
+2. **/dev**：X-Kernel 已挂 devtmpfs 时只补 /dev/shm、/dev/pts 和 devpts；
+   microdroid 无 devtmpfs 时退回 tmpfs + mknod null(1,3)/zero(1,5)/
+   urandom(1,9)/console(5,1)/tty(5,0)，chmod 666（console 600）。
+3. tmpfs /tmp（1777，已挂则跳过）。
 4. **tmpfs /root/.dsh（0700）**：DSH_HOME 必须可写（凭据/设置），ro 根
    写不进，由 vm-ctl 持久化。
 5. **tmpfs /var/lib/dsh-app/phone（0700）**：bridge.json 每次启动下发。
@@ -288,18 +292,19 @@ catch: startupError=msg; vm.stop; cleanupForwarder; onExit(1)
   --debug full --console <vm-console.log> <config>`)，redirectErrorStream，
   drain 线程正则 `with CID (\d+)` 解析 CID，其余行进 `[vm]` 日志。
 - `stop`：destroy 自身进程（requester）→ virtmgr teardown guest；不依赖 vm list。
-- `supported(context)`：vm 工具 canExecute && findGuestKernel()!=null &&
+- `supported(context)`：vm 工具 canExecute && AvfImage.hasBundledKernel() &&
   MANAGE_VIRTUAL_MACHINE + USE_CUSTOM_VIRTUAL_MACHINE 均 GRANTED。
 - 权限：manifest 声明两者（development 级），每次 install -r 后 `pm grant`。
 
 ### 8.2 AvfImage
 
-- baseDir=filesDir/runtime-avf；四文件 rootfs.ext4/vm-config.json/
+- baseDir=filesDir/runtime-avf；五文件 rootfs.ext4/kernel.bin/vm-config.json/
   vm-manifest.json/image.version。
-- install：assets 拷贝 + SHA-256 校验（不符删 staging 抛错）+ 设备定位 kernel
-  + 重写 vm-config 指向安装路径 + **staging 四文件原子换入**（半写不 current）。
-- installedVersion：四文件齐才读 image.version；reset=deleteRecursively。
-- findGuestKernel：/apex/com.android.virt/etc/fs/microdroid_kernel（或 etc/）。
+- install：assets 拷贝 rootfs 与 X-Kernel，两个 SHA-256 都校验（不符删 staging
+  抛错）+ 写 vm-config（raw image 盘、kernel 指向 filesDir）+ **staging 五文件
+  原子换入**（半写不 current）。
+- installedVersion：五文件齐才读 image.version；reset=deleteRecursively。
+- hasBundledKernel：assets/runtime-avf/kernel.bin 是否存在（arm64 flavor 才有）。
 
 ## 9. RuntimeController 集成
 

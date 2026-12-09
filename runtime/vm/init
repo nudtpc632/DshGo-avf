@@ -7,38 +7,46 @@ PORT=3080
 
 log() { echo "[vm-init] $*"; }
 
-$BB mount -t proc proc /proc
-$BB mount -t sysfs sysfs /sys
+# X-Kernel mounts /proc, /sys and devtmpfs at /dev before running this init;
+# the microdroid kernel does not. Keep every mount idempotent so the same init
+# boots both kernels.
+$BB grep -q ' /proc ' /proc/mounts 2>/dev/null || $BB mount -t proc proc /proc
+$BB grep -q ' /sys ' /proc/mounts 2>/dev/null || $BB mount -t sysfs sysfs /sys
 
-# devtmpfs is not built into the AVF guest kernel: tmpfs + mknod instead.
-$BB mount -t tmpfs tmpfs /dev
-$BB mknod /dev/null c 1 3
-$BB mknod /dev/zero c 1 5
-$BB mknod /dev/urandom c 1 9
-$BB mknod /dev/console c 5 1
-$BB mknod /dev/tty c 5 0
-$BB chmod 666 /dev/null /dev/zero /dev/urandom /dev/tty
-$BB chmod 600 /dev/console
+if ! $BB grep -q ' /dev ' /proc/mounts 2>/dev/null; then
+    $BB mount -t tmpfs tmpfs /dev
+    $BB mknod /dev/null c 1 3
+    $BB mknod /dev/zero c 1 5
+    $BB mknod /dev/urandom c 1 9
+    $BB mknod /dev/console c 5 1
+    $BB mknod /dev/tty c 5 0
+    $BB chmod 666 /dev/null /dev/zero /dev/urandom /dev/tty
+    $BB chmod 600 /dev/console
+fi
 $BB mkdir -p /dev/shm /dev/pts
-$BB mount -t tmpfs tmpfs /dev/shm
+$BB grep -q ' /dev/shm ' /proc/mounts 2>/dev/null || $BB mount -t tmpfs tmpfs /dev/shm
 # PTYs for node-pty (the terminal page): ptmx master + devpts slaves. Without
 # these, openpty fails and every terminal/create reports "couldn't start".
-$BB mknod /dev/ptmx c 5 2
-$BB chmod 666 /dev/ptmx
-$BB mount -t devpts devpts /dev/pts -o gid=5,mode=620,ptmxmode=666
+if ! $BB grep -q ' /dev/pts ' /proc/mounts 2>/dev/null; then
+    [ -e /dev/ptmx ] || $BB mknod /dev/ptmx c 5 2
+    $BB chmod 666 /dev/ptmx
+    $BB mount -t devpts devpts /dev/pts -o gid=5,mode=620,ptmxmode=666
+fi
 
-$BB mount -t tmpfs tmpfs /tmp
+$BB grep -q ' /tmp ' /proc/mounts 2>/dev/null || $BB mount -t tmpfs tmpfs /tmp
 $BB chmod 1777 /tmp
 
 # DSH_HOME must be writable: credentials/set writes .credentials.yaml here.
 # The ro root cannot take writes, so it is a tmpfs restored/persisted by vm-ctl.
-$BB mount -t tmpfs tmpfs /root/.dsh
+$BB grep -q ' /root/.dsh ' /proc/mounts 2>/dev/null || $BB mount -t tmpfs tmpfs /root/.dsh
 $BB chmod 700 /root/.dsh
 # The agent workspace lives on the ro root in the image; give it a writable
 # tmpfs sized to most of guest RAM (session-scoped, like /tmp; not persisted).
-$BB mount -t tmpfs -o size=2048m,mode=0755 tmpfs /root/workspace
+$BB grep -q ' /root/workspace ' /proc/mounts 2>/dev/null ||
+    $BB mount -t tmpfs -o size=2048m,mode=0755 tmpfs /root/workspace
 # Phone bridge.json is per-launch; the App restores it over vm-ctl at start.
-$BB mount -t tmpfs tmpfs /var/lib/dsh-app/phone
+$BB grep -q ' /var/lib/dsh-app/phone ' /proc/mounts 2>/dev/null ||
+    $BB mount -t tmpfs tmpfs /var/lib/dsh-app/phone
 $BB chmod 700 /var/lib/dsh-app/phone
 
 $BB ip link set lo up

@@ -103,7 +103,7 @@ flowchart LR
 |---|---|---|
 | C1 无 virtio-net | custom VM 不产生 TAP/virtio-net 设备（virtmgr 静默忽略 `--network-supported`） | guest 出网必须经 host 代理（FR-NET） |
 | C2 磁盘只读 | virtmgr 打开磁盘 fd 恒 O_RDONLY，`writable:true` 也写不进（EBADF） | rootfs 只读；持久化走控制通道（FR-STATE） |
-| C3 guest 内核怪癖 | microdroid_kernel 6.6.98：无 devtmpfs、无 9p、vsock 半关闭丢数据 | init 用 tmpfs+mknod；传输契约禁半关闭（FR-TRANS） |
+| C3 guest 内核 | X-Kernel（APK 内置，agentos-dev 编译）：有 devtmpfs、无 virtio-console、无 GPT 解析、vsock 由 KFEAT_VSOCK 提供 | init 挂载幂等；console=ttyS0；raw 盘 root=/dev/vda；传输契约仍禁半关闭 |
 | C4 Node 无 AF_VSOCK | Node 24 `net.connect({family:42})` → ERR_INVALID_ARG_VALUE | guest→host 方向必须 C 桥（FR-TRANS） |
 | C5 权限门槛 | createVm 查 MANAGE_VIRTUAL_MACHINE + USE_CUSTOM_VIRTUAL_MACHINE（development 级，可 `pm grant`）；`vm list` 需 signature 级 DEBUG 权限拿不到 | CID 从 `vm run` stdout 解析；停止=杀自身 requester 进程（FR-LIFE） |
 | C6 公开 API 被挡 | aconfig custom_vm flags disabled，VirtualMachineManager 公开 API 不可用 | 走 shell `vm` 工具（/apex/com.android.virt/bin/vm） |
@@ -113,7 +113,9 @@ flowchart LR
 
 - 设备厂商放行 development 级 VM 权限（本目标设备已验证可 `pm grant`）；
   量产设备需厂商预授或签名放行，否则 AVF 开关不可用（UI 显示不可用文案）。
-- guest 内核来自设备 virt APEX（microdroid_kernel），不随 APK 分发。
+- guest 内核为 APK 内置的 X-Kernel：`runtime/xkernel/build.sh` 从 Gitee
+  `openkylin/x-kernel` 的钉死提交编译，随 `assets/runtime-avf/kernel.bin` 分发；
+  `runtime/locks/xkernel.json` 记录提交、defconfig 和补丁哈希。
 - DSH 补丁链与 PRoot 版共用（`runtime/patches/` + pins），版本钉死。
 
 ## 3. 功能需求
@@ -121,20 +123,23 @@ flowchart LR
 ### FR-IMG 镜像构建与安装
 
 - FR-IMG-1：一条命令（`runtime/build-vm-image.sh`）从钉死的 Ubuntu Base
-  24.04.5 + Node 24.22.1 + 补丁 DSH + dsh-go-bridge 产出只读 ext4 rootfs、
-  `vm-config.json`、`vm-manifest.json`（含 SHA-256、vsock 端口表、传输契约）。
+  24.04.5 + Node 24.22.1 + 补丁 DSH + dsh-go-bridge + X-Kernel 产出只读 ext4
+  rootfs、`kernel.bin`、`vm-config.json`、`vm-manifest.json`（含 SHA-256、
+  vsock 端口表、传输契约）。
 - FR-IMG-2：镜像不含 pnpm/Python/git（裁剪）；含 busybox-static（init）、
   静态 aarch64 vsock-tcp-bridge、vm-ctl.mjs、phone relay/overlay 静态文件。
 - FR-IMG-3：`runtimeVersion` 由全部输入（base/node/debs/补丁/桥/init/桥源码/
-  PhoneGuest.kt）SHA-256 派生，输入不变则版本不变（可复现）。
-- FR-IMG-4：App 安装镜像时校验 SHA-256，staging 四文件原子换入；半写状态
-  不得被视为已安装。安装进度可上报 UI。
+  PhoneGuest.kt/X-Kernel commit+defconfig+patch）SHA-256 派生，输入不变则版本
+  不变（可复现）。
+- FR-IMG-4：App 安装镜像时校验 rootfs 与 kernel 的 SHA-256，staging 五文件
+  原子换入；半写状态不得被视为已安装。安装进度可上报 UI。
 - FR-IMG-5：镜像版本与 APK 内置版本不一致时提示更新；重置可整体删除。
 
 ### FR-BOOT 启动与就绪
 
-- FR-BOOT-1：`root=/dev/vda1 ro rootwait init=/init` 直启，免 initramfs；
-  显式 `init=/init`（该内核 root= 模式不试 /init）。
+- FR-BOOT-1：`console=ttyS0 root=/dev/vda ro rootwait init=/init` 直启，免
+  initramfs；X-Kernel 通过 `init=` 支持 exec rootfs 的 `/init`（非保护 VM，
+  不需要 pvmfw/AVB 签名）。
 - FR-BOOT-2：guest init 完成 proc/sys/tmpfs 挂载、lo up、4 个 vsock 桥、
   vm-ctl、dsh web 监管循环（崩溃 2s 重启）。
 - FR-BOOT-3：App 从 `vm run` stdout 解析 CID（30s 超时）；经 vm-ctl 轮询
@@ -241,7 +246,8 @@ flowchart LR
 
 ### NFR-PORT 可移植
 
-- NFR-PORT-1：首期仅 arm64-v8a；guest 内核取自设备 APEX（不随 APK）。
+- NFR-PORT-1：首期仅 arm64-v8a；guest 内核为 APK 内置 X-Kernel（从钉死的
+  `agentos-dev` 提交编译，随 `assets/runtime-avf/kernel.bin` 分发）。
 - NFR-PORT-2：权限不可用的设备上 AVF 开关优雅不可用（不崩溃、不误导）。
 
 ## 5. 接口需求

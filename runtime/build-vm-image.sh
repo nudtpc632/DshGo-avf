@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # Builds the AVF (Android Virtualization Framework) guest image for dsh-Go:
 # a minimal read-only Ubuntu rootfs with Node.js + patched DSH + dsh-go-bridge,
-# booted directly with root=/dev/vda1 (no initramfs, no PRoot). Reuses the pinned
-# inputs and helpers of build-runtime.sh; trims pnpm/Python/git from the guest.
+# booted directly with the bundled X-Kernel (no initramfs, no PRoot). Reuses the
+# pinned inputs and helpers of build-runtime.sh; trims pnpm/Python/git from the
+# guest.
 #
 #   runtime/build-vm-image.sh            # arm64-v8a (the phone ABI)
 #   COMPRESS=gz runtime/build-vm-image.sh  # faster first iteration (.tar.gz)
 #
 # Outputs (runtime/out-vm/, gitignored):
 #   rootfs-vm-<abi>.ext4     read-only root disk image (fakeroot + mkfs.ext4 -d)
+#   kernel/kernel.bin        X-Kernel guest kernel (runtime/xkernel/build.sh)
 #   vm-config.json           `vm run` config (kernel path on device, root= params)
 #   vm-manifest.json         versions, hashes, vsock ports, control protocol
 #   build-report.json        assemble report (ELF audit, pruned files, warnings)
-#   assets/runtime-avf/      the ext4 + manifest as APK assets (arm64 flavor)
+#   assets/runtime-avf/      the ext4 + kernel + manifest as APK assets (arm64 flavor)
 #
 # Guest layout added on top of the assemble archive:
 #   /init                    busybox-static sh PID 1 (runtime/vm/init)
@@ -33,8 +35,11 @@ VM_WORK="$WORK/vm-$ABI"
 VM_PORT="${VM_PORT:-3080}"        # dsh web loopback port == vsock port
 VM_CTL_PORT=3081                  # vsock control port (guest TCP 13081)
 VM_MEMORY_MIB="${VM_MEMORY_MIB:-3072}"
-GUEST_KERNEL_DEVICE="${GUEST_KERNEL_DEVICE:-/data/local/tmp/guest_kernel}"
+GUEST_KERNEL_DEVICE="${GUEST_KERNEL_DEVICE:-/data/local/tmp/kernel.bin}"
 VM_ROOTFS_DEVICE="${VM_ROOTFS_DEVICE:-/data/local/tmp/rootfs-vm-$ABI.ext4}"
+# X-Kernel: ns16550 console at 0x3f8, one raw root disk (no GPT parsing), and
+# init=/init handed to the rootfs PID 1 (runtime/xkernel/patches/0001-init-cmdline.patch).
+VM_PARAMS="console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2"
 # VM guest packages: no git (plugin installs are not supported in the VM yet);
 # busybox-static provides the init shell/applets (no devtmpfs in the guest kernel).
 UBUNTU_EXTRA="tzdata ca-certificates busybox-static"
@@ -46,6 +51,13 @@ done
 
 mkdir -p "$CACHE" "$VM_WORK" "$VM_OUT"
 log "=== VM image $ABI ==="
+
+# Guest kernel: built from the pinned X-Kernel commit. The same binary is
+# installed by AvfImage from assets/runtime-avf/kernel.bin.
+kernel_dir="$VM_WORK/kernel"
+log "building X-Kernel guest kernel"
+bash "$HERE/xkernel/build.sh" --out "$kernel_dir"
+kernel_commit="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$kernel_dir/kernel.json")"
 
 base="$(ubuntu_base arm64)"
 node="$(node_dist arm64)"
@@ -77,6 +89,9 @@ aarch64-linux-gnu-gcc -static -O2 -o "$VM_WORK/vsock-tcp-bridge" "$HERE/vm/vsock
 lockfile="$LOCKS/dsh-$DSH_VERSION/package-lock.json"
 inputs_sha="$( {
     echo "$RUNTIME_REVISION vm $ABI $DSH_VERSION $NODE_VERSION $UBUNTU_VERSION $COMPRESS $PRUNE_DEV_METADATA $SOURCE_DATE_EPOCH $UBUNTU_EXTRA"
+    echo "xkernel $kernel_commit"
+    sha256 "$HERE/xkernel/build.sh"; sha256 "$HERE/xkernel/avf_defconfig"
+    (cd "$HERE/xkernel" && find patches -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
     sha256 "$base"; sha256 "$node"; sha256sum "${extra_debs[@]}" | cut -d' ' -f1
     sha256 "$lockfile"; sha256 "$HERE/build-runtime.sh"; sha256 "$HERE/build-vm-image.sh"; sha256 "$HERE/lib/rtbuild.py"
     sha256 "$HERE/vm/init"; sha256 "$HERE/vm/vm-ctl.mjs"; sha256 "$HERE/vm/vsock-tcp-bridge.c"
@@ -144,15 +159,17 @@ fakeroot sh -c '
 
 img_sha="$(sha256 "$img")"
 img_bytes="$(stat -c %s "$img")"
-python3 -I - "$VM_OUT/vm-config.json" "$GUEST_KERNEL_DEVICE" "$VM_ROOTFS_DEVICE" "$VM_MEMORY_MIB" <<'PYEOF'
+python3 -I - "$VM_OUT/vm-config.json" "$GUEST_KERNEL_DEVICE" "$VM_ROOTFS_DEVICE" "$VM_MEMORY_MIB" "$VM_PARAMS" <<'PYEOF'
 import json, sys
-out, kernel, rootfs, mem = sys.argv[1:5]
+out, kernel, rootfs, mem, params = sys.argv[1:6]
 cfg = {
     "kernel": kernel,
-    "params": "earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init maxcpus=2",
+    "params": params,
     "memory_mib": int(mem),
     "platform_version": "1.0",
-    "disks": [{"partitions": [{"label": "rootfs", "path": rootfs}], "writable": False}],
+    # X-Kernel has no GPT parser: attach the ext4 rootfs as a raw image disk
+    # (the app installer writes the same shape).
+    "disks": [{"image": rootfs, "writable": False}],
 }
 json.dump(cfg, open(out, "w"), indent=2)
 print("wrote " + out)
@@ -170,6 +187,7 @@ m = {
     "rootfs": "$(basename "$img")",
     "rootfsSha256": "$img_sha",
     "rootfsBytes": $img_bytes,
+    "kernel": $(cat "$kernel_dir/kernel.json"),
     "uncompressedBytes": report["uncompressedBytes"],
     "entries": report["counts"],
     "upgrade": report.get("upgrade"),
@@ -179,8 +197,8 @@ m = {
     "dshPatches": $(cat "$VM_WORK/dsh-patches.json"),
     "dshGoBridge": {"version": "$bridge_version", "path": "/opt/dsh-go/dsh-go-bridge"},
     "boot": {
-        "kernel": "$GUEST_KERNEL_DEVICE",
-        "params": "earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init maxcpus=2",
+        "kernel": "kernel.bin",
+        "params": "$VM_PARAMS",
         "memoryMib": $VM_MEMORY_MIB,
         "rootWritable": False,
         "writableTmpfs": ["/tmp", "/dev", "/dev/shm", "/root/.dsh", "/root/workspace"],
@@ -203,6 +221,7 @@ m = {
                   "regex": r"^dsh web: (http://127\.0\.0\.1:[0-9]+/)\?token=([A-Za-z0-9_-]+)"},
     "build": {"inputsSha256_12": "$inputs_sha", "ubuntuBaseSha256": "$(sha256 "$base")",
               "nodeSha256": "$(sha256 "$node")", "dshLockSha256": "$(sha256 "$lockfile")",
+              "xkernelCommit": "$kernel_commit",
               "sourceDateEpoch": $SOURCE_DATE_EPOCH},
 }
 json.dump(m, open(out, "w"), indent=2)
@@ -214,8 +233,9 @@ PYEOF
 # (androidResources.noCompress) so assets.openFd() can report its length.
 mkdir -p "$VM_OUT/assets/runtime-avf"
 cp -f "$img" "$VM_OUT/assets/runtime-avf/$(basename "$img")"
+cp -f "$kernel_dir/kernel.bin" "$VM_OUT/assets/runtime-avf/kernel.bin"
 cp -f "$VM_OUT/vm-manifest.json" "$VM_OUT/assets/runtime-avf/vm-manifest.json"
 
 log "VM image done: $img ($(du -h "$img" | cut -f1)), version $runtime_version"
-log "push to device: adb push $img $VM_ROOTFS_DEVICE && adb push $VM_OUT/vm-config.json /data/local/tmp/"
+log "push to device: adb push $img $VM_ROOTFS_DEVICE && adb push $kernel_dir/kernel.bin $GUEST_KERNEL_DEVICE && adb push $VM_OUT/vm-config.json /data/local/tmp/"
 log "run: adb shell 'cd /data/local/tmp && vm run --name dsh-go -m $VM_MEMORY_MIB --debug full --console /data/local/tmp/vm-console.log vm-config.json'"

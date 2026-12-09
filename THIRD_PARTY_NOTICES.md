@@ -425,6 +425,9 @@ APK 内置的 Linux 运行时由 `runtime/build-runtime.sh` 构建，以下组�
 | CPython | 3.12.15 | astral-sh/python-build-standalone | PSF-2.0 及其捆绑组件的许可 |
 | pnpm | 11.28.5 | npm | MIT |
 | DeepSeek Harness 主包（`@deepseek-ai/dsh`） | 0.2.1-rc.4 | npm | MIT；构建补丁集合由 `runtime/patches/pins.json` 决定 |
+| X-Kernel（AVF guest 内核） | `agentos-dev` 提交 `4ae603f` | Gitee https://gitee.com/openkylin/x-kernel | Apache-2.0 |
+
+X-Kernel 由 `runtime/xkernel/build.sh` 下载并编译，`runtime/xkernel/avf_defconfig` 是构建时复制为 `.config` 的完整配置，构建时应用 `runtime/xkernel/patches/0001-init-cmdline.patch`（识别内核命令行 `init=`）；提交、defconfig 和补丁哈希固定在 `runtime/locks/xkernel.json`。编译产物以 `assets/runtime-avf/kernel.bin` 随 APK 分发，对应源码可从上面的 Gitee 仓库按该提交获取。Apache-2.0 全文见文末。
 
 GPL / LGPL 组件的对应源码：proot、libtalloc、libandroid-shmem 的二进制取自 Termux 官方 apt 仓库（https://packages.termux.dev/apt/termux-main ），`runtime/build-runtime.sh` 固定了每个 .deb 的 SHA-256。源码分别在 https://github.com/termux/proot （tag `v5.1.107.102`，构建时一并下载并核对哈希）、https://www.samba.org/ftp/talloc/ （2.5.0）、https://github.com/termux/libandroid-shmem （0.7）；Termux 的构建配方在 https://github.com/termux/termux-packages 。本项目对这三个二进制的修改只有上面说的 DT_NEEDED / DT_SONAME 改名。
 

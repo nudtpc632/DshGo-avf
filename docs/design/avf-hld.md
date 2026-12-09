@@ -34,7 +34,7 @@
 │        └─ Vsock/JNI       AF_VSOCK 原语（libvsock_client.so）│
 │   PhoneControl/PhoneBridge + PhoneVsockListener（vsock:3083）│
 ├────────────────────────────────────────────────────────────┤
-│ AVF VM（crosvm + microdroid_kernel，独立内核）               │
+│ AVF VM（crosvm + X-Kernel，独立内核）                         │
 │   init（busybox PID1）→ 4×vsock-tcp-bridge + vm-ctl + dsh web│
 │   只读 ext4 rootfs（Ubuntu24.04 + Node24 + 补丁DSH + 桥）     │
 │   可写状态全在 tmpfs，经 vm-ctl 由 host 持久化                │
@@ -114,10 +114,12 @@ sequenceDiagram
 - **实验**：`writable:true` 时 guest 写 superblock EBADF——根因是 **virtmgr
   打开磁盘 fd 恒 O_RDONLY**（/proc/<crosvm>/fd 证实），非内核/crosvm 问题；
   9p 驱动未 probe。
-- **定论**：选 ③。rootfs 只读直启（`root=/dev/vda1 ro init=/init`）；
-  DSH_HOME/phone 配置在 tmpfs；App 停机前 `save`、启动后 `restore`。
-- **推论**：guest 内核无 devtmpfs → init 用 tmpfs+mknod 建 /dev；ro 根上
-  挂载点目录必须镜像预建（否则 mount ENOENT 误导）。
+- **定论**：选 ③。rootfs 只读直启（`root=/dev/vda ro init=/init`，X-Kernel
+  不解析 GPT、用裸 image 盘）；DSH_HOME/phone 配置在 tmpfs；App 停机前
+  `save`、启动后 `restore`。
+- **推论**：microdroid 无 devtmpfs → init 用 tmpfs+mknod 建 /dev；X-Kernel 已挂
+  devtmpfs，init 幂等跳过。ro 根上挂载点目录必须镜像预建（否则 mount ENOENT
+  误导）。
 
 ### D4 guest→host 传输：C 桥 connect 模式，不用 Node vsock ✅
 

@@ -114,9 +114,11 @@ App↔VM 网络连通性实测）。不通过则本设计止步，不进入阶�
 - git、pnpm（首期不做 VM 内插件安装；插件市场后续经 bridge API 下发，见 §8）；
 - 文档/locale/man 等常规裁剪，沿用 `PRUNE_DEV_METADATA`。
 
-镜像组成（阶段 1 实测修正）：guest 内核用设备自带 microdroid_kernel
-（virtio_blk/ext4/vsock 内建；**无 virtio_net，TAP 路线不可行**）+
-**只读 rootfs 单分区** + 极简 init（直接拉起 `dsh web`，崩溃由 init 监管循环
+镜像组成：guest 内核为 **APK 内置的 X-Kernel**（`runtime/xkernel/build.sh` 从
+Gitee `openkylin/x-kernel` 的钉死 `agentos-dev` 提交编译，`avf_defconfig` 是
+构建时复制为 `.config` 的完整配置；virtio_blk/ext4/vsock 由配置打开，
+**无 virtio_net，TAP 路线不可行**）+ **只读 rootfs 单分区（raw image 盘，
+root=/dev/vda）** + 极简 init（直接拉起 `dsh web`，崩溃由 init 监管循环
 重启）。**可写数据分区不可行**：麒麟 virtmgr 打开磁盘 fd 恒为 O_RDONLY
 （/proc/<crosvm>/fd 证实），guest 写盘必 EBADF → 持久化改走 vsock 控制通道
 save/restore（§6）。
@@ -126,14 +128,15 @@ save/restore（§6）。
 - 复用 build-runtime.sh 钉死输入与补丁；额外 deb 仅
   tzdata/ca-certificates/busybox-static；`--prune-dev-metadata` 裁剪。
 - **root= 直启，免 initramfs**：params
-  `earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init`；
-  virtmgr 给裸 ext4 包 GPT，rootfs 在 vda1；必须显式 `init=/init`。
+  `console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2`。
+  X-Kernel 不解析 GPT，rootfs 以 `{"image": ...}` 裸盘挂载；`init=/init`
+  由 `runtime/xkernel/patches/0001-init-cmdline.patch` 交给 rootfs PID 1。
 - guest init（busybox sh，shebang `#!/usr/bin/busybox sh`——busybox-static
-  deb 只有 /usr/bin/busybox）：mount proc/sys → **tmpfs /dev**（devtmpfs 在
-  此内核不可用）+ mknod null/zero/urandom/console/tty → tmpfs /tmp、/dev/shm、
-  /root/.dsh(0700，凭据只进内存) → lo up → vsock↔TCP 桥
-  （3080→3080、3081→13081）+ vm-ctl + guest 出网代理（13082，见 §6）
-  + phone C 桥（13083→vsock 3083，见 §7）+ 监管循环跑
+  deb 只有 /usr/bin/busybox）：mount proc/sys（已挂则跳过）→ /dev 有
+  devtmpfs 时只补 /dev/shm、/dev/pts、devpts，否则 tmpfs + mknod
+  null/zero/urandom/console/tty → tmpfs /tmp、/root/.dsh(0700，凭据只进内存)
+  → lo up → vsock↔TCP 桥（3080→3080、3081→13081）+ vm-ctl + guest 出网代理
+  （13082，见 §6）+ phone C 桥（13083→vsock 3083，见 §7）+ 监管循环跑
   `dsh web --host 127.0.0.1 --port 3080 --no-open`（叠加 phone overlay）。
 - 镜像制作：`fakeroot tar 解包 + mkfs.ext4 -d`（无需 root/loop）；
   实测 748 MiB ext4（未压缩内容约 626 MB，21155 文件）。压缩体积以构建报告
@@ -154,10 +157,11 @@ save/restore（§6）。
   uid=2000 无 capability 也能连通，麒麟内核放宽）。HTTP over vsock 已用
   静态 C 代理验证：guest vsock-httpd :3080 ↔ 主机 127.0.0.1:3080 代理，
   连续请求 200 OK。
-- guest 内核（microdroid_kernel 6.6.98-android15-8）**不支持 gzip
+- guest 内核：早期阶段用设备自带 microdroid_kernel 6.6.98（**不支持 gzip
   initramfs，必须未压缩 cpio**；earlycon 必须
-  `earlycon=uart8250,mmio,0x3f8 console=hvc0`。最终方案 root= 直启，
-  不再需要 initramfs。
+  `earlycon=uart8250,mmio,0x3f8 console=hvc0`）。现在改为 APK 内置 X-Kernel：
+  `console=ttyS0`、root= 直启，不需要 initramfs；上面这些是 microdroid 的
+  历史限制。
 - **可写 virtio-blk 不可用**：virtmgr 打开磁盘 fd 恒 O_RDONLY，guest 写
   superblock 即 EBADF。持久化只能走 vsock 控制通道。
 - **vsock 半关闭缺陷（真机定论）**：客户端发完请求后 `shutdown(SHUT_WR)`
@@ -167,7 +171,8 @@ save/restore（§6）。
   影响。**传输契约：App 侧 vsock 客户端发完请求后不得 shutdown(SHUT_WR)，
   直接读响应到对端关闭**（HTTP/1.0 服务端与 vm-ctl 都在响应后自关，
   无需半关闭）。无半关闭客户端实测全通道 20/20。契约已写入
-  vm-manifest.json 的 `vsock.transportContract`。
+  vm-manifest.json 的 `vsock.transportContract`。该缺陷属于 microdroid
+  6.6.98；X-Kernel 下保留同一契约，App 不需要区分两种内核。
 
 据此网络方案定为 **vsock 优先**：
 
