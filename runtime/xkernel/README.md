@@ -45,6 +45,13 @@ fetching; patches are applied to that checkout and it is not reset.
 - ns16550 console at `0x3f8`, virtio-pci block and vsock;
 - `NR_CPUS=2` (the AVF VM may describe more vCPUs; the kernel caps them).
 
+## Guest memory
+
+Keep the VM at **2048 MiB or less**. X-Kernel's DMA streaming pool needs pages
+below the 4 GiB DMA32 limit, and the AVF guest RAM base is 2 GiB: 3072 MiB ends
+at 5 GiB and boot panics in `dma_alloc()` (`No block device found!`). 2048 MiB
+was validated on the GreatWall pd2508.
+
 ## Patches
 
 `patches/0001-init-cmdline.patch` teaches the embedded init to honor

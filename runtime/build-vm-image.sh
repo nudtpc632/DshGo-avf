@@ -34,7 +34,11 @@ VM_OUT="${VM_OUT:-$HERE/out-vm}"
 VM_WORK="$WORK/vm-$ABI"
 VM_PORT="${VM_PORT:-3080}"        # dsh web loopback port == vsock port
 VM_CTL_PORT=3081                  # vsock control port (guest TCP 13081)
-VM_MEMORY_MIB="${VM_MEMORY_MIB:-3072}"
+VM_MEMORY_MIB="${VM_MEMORY_MIB:-2048}"
+# X-Kernel's DMA streaming pool needs pages below the 4 GiB DMA32 limit. The AVF
+# guest RAM base is 2 GiB, so 3072 MiB ends at 5 GiB and boot panics in
+# dma_alloc() before the root block device probes ("No block device found!").
+# 2048 MiB keeps the guest entirely at or below 4 GiB; validated on pd2508.
 GUEST_KERNEL_DEVICE="${GUEST_KERNEL_DEVICE:-/data/local/tmp/kernel.bin}"
 VM_ROOTFS_DEVICE="${VM_ROOTFS_DEVICE:-/data/local/tmp/rootfs-vm-$ABI.ext4}"
 # X-Kernel: ns16550 console at 0x3f8, one raw root disk (no GPT parsing), and

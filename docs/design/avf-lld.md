@@ -39,7 +39,7 @@ journal/inode 表），`mkfs.ext4 -q -F -d staging -b 4096 -m 0`。
 {
   "kernel": "<installed>/kernel.bin",
   "params": "console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2",
-  "memory_mib": 3072,
+  "memory_mib": 2048,
   "platform_version": "1.0",
   "disks": [{"image": "<installed>/rootfs.ext4", "writable": false}]
 }
@@ -53,6 +53,9 @@ journal/inode 表），`mkfs.ext4 -q -F -d staging -b 4096 -m 0`。
   驱动；crosvm 的 `--console` 文件仍能抓到输出。
 - **raw 根盘 + root=/dev/vda**：X-Kernel 不解析 GPT；`disks` 必须用 `image` 而不是
   `partitions`，否则 guest 看到的是带分区表的整盘，ext4 挂载失败。
+- **guest 内存 ≤ 2048 MiB**：X-Kernel 的 DMA streaming pool 需要 4 GiB 以下的页；
+  guest RAM 基址 2 GiB，3072 MiB 会越到 5 GiB，启动时 `dma_alloc` NoMemory，
+  rootfs 块设备无法 probe（`No block device found!`）。pd2508 上 2048 MiB 验证通过。
 - `writable:false` + `ro`：可写盘彻底不可用（virtmgr 磁盘 fd 恒 O_RDONLY）。
 - kernel 由 `runtime/xkernel/build.sh` 从钉死的 X-Kernel 提交编译，随 APK 的
   `assets/runtime-avf/kernel.bin` 分发，由 AvfImage.install 复制到 filesDir。
