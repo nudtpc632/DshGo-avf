@@ -8,11 +8,11 @@
 >
 > DSHGO-AVF 为 Android 提供系统虚拟机（Android Virtualization Framework，AVF）运行后端，与手机系统隔离。noproot 版仅使用 AVF；标准版同时提供 AVF 与 PRoot 兼容启动。此处的版本号、下载链接和 AVF 使用说明仅适用于 DSHGO-AVF，不代表上游 DSH Go 的版本或安装包。
 >
-> **DSHGO-AVF 最新发行版：[v1.7.0-avf.7](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.7.0-avf.7)**（同步上游 v1.7.0，AVF 2 核 3G + 2G 工作空间，DSH 引擎 0.2.2-rc.1；完整构建链 + 固定发布密钥 + vsock 符号门禁）
+> **DSHGO-AVF 最新发行版：[v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1)**（同步上游 v1.8.1：伙伴门廊、3D 鲸屿、SAF 目录共享、性能大版本；AVF 2 核 3G + 2G 工作空间，DSH 引擎 0.2.2-rc.1）
 >
 > | 下载 | 说明 |
 > |---|---|
-> | [dsh-go-1.7.0-avf.7-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.7.0-avf.7/dsh-go-1.7.0-avf.7-arm64-noproot.apk) | **推荐**：AVF-only，无 PRoot，约 944 MB |
+> | [dsh-go-1.8.1-avf.1-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1/dsh-go-1.8.1-avf.1-arm64-noproot.apk) | **推荐**：AVF-only，无 PRoot，约 945 MB |
 >
 > 本版只发布 noproot（AVF-only）安装包；需要 PRoot 兼容启动的标准版请使用 [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4)。⚠️ v1.7.0-avf.6 起启用固定发布密钥，与 avf.4/avf.5 签名不同，**需卸载后安装**；avf.6 及之后的正式版同签名，支持覆盖升级与 App 内自更新。
 >
@@ -41,7 +41,7 @@
 >
 > 🛠 v1.7.0-avf.5 / v1.7.0-avf.6 修复 AVF 模式下「停止/重启引擎」闪退（[issue #37](https://github.com/nudtpc632/DshGo-avf/issues/37)）：avf.4 打包了过时的 `libvsock_client.so`（缺 `shutdownNative`）。avf.6 为完整构建链正式版：每次构建强制重建 vsock JNI 并校验 APK 符号（[PR #38](https://github.com/nudtpc632/DshGo-avf/pull/38)），启用固定发布密钥。
 >
-> 🆕 v1.7.0-avf.7 noproot 版首启直走 AVF，不再询问 PRoot/AVF 后端（[issue #42](https://github.com/nudtpc632/DshGo-avf/issues/42)）；与 avf.6 同签名，覆盖安装数据保留。
+> 🆕 v1.8.1-avf.1 noproot 版首启直走 AVF，不再询问 PRoot/AVF 后端（[issue #42](https://github.com/nudtpc632/DshGo-avf/issues/42)）；与 avf.6 同签名，覆盖安装数据保留。
 >
 > 🔔 自 v1.5.0-avf.1 起，App 内「检查更新」只认本仓库 Releases，可直接在 App 内升级（[issue #5](https://github.com/nudtpc632/DshGo-avf/issues/5)）；从 1.4.x 或上游原版升上来需手动安装一次（签名不同需先卸载）。
 >
@@ -94,7 +94,7 @@
 <a id="download"></a>
 <h3 align="center">下载 DSHGO-AVF</h3>
 
-<p align="center">下载本仓库维护的 DSHGO-AVF 安装包（当前 v1.7.0-avf.7，arm64 noproot 版；安装后仍显示应用名 DSH Go）。需要 PRoot 兼容启动请使用 v1.6.1-avf.4 标准版。</p>
+<p align="center">下载本仓库维护的 DSHGO-AVF 安装包（当前 v1.8.1-avf.1，arm64 noproot 版；安装后仍显示应用名 DSH Go）。需要 PRoot 兼容启动请使用 v1.6.1-avf.4 标准版。</p>
 
 <p align="center">
   <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="从 GitHub Releases 下载 AVF 版" src="https://img.shields.io/badge/GitHub%20Releases-%E4%B8%8B%E8%BD%BD%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="上游原版下载" src="https://img.shields.io/badge/%E4%B8%8A%E6%B8%B8%E5%8E%9F%E7%89%88-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>

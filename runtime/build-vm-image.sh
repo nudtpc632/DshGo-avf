@@ -23,6 +23,8 @@
 set -euo pipefail
 
 HERE="$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Windows/WSL build guide (line endings, dependencies, proxies, pitfalls):
+# docs/building-on-windows.md (English: docs/building-on-windows.en.md).
 # shellcheck source=build-runtime.sh
 source "$HERE/build-runtime.sh"   # defines helpers; main() only runs when executed directly
 

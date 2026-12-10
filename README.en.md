@@ -8,11 +8,11 @@
 >
 > DSHGO-AVF provides an Android Virtualization Framework (AVF) backend, isolated from the phone OS. The noproot build uses AVF only; the standard build offers both AVF and a PRoot-compatible launch. The version, downloads, and AVF instructions in this section apply only to DSHGO-AVF, not to upstream DSH Go.
 >
-> **Latest DSHGO-AVF release: [v1.7.0-avf.7](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.7.0-avf.7)** (upstream v1.7.0 sync, AVF 2 vCPUs 3GB + 2GB workspace, DSH engine 0.2.2-rc.1; full build chain + fixed release key + vsock symbol gate)
+> **Latest DSHGO-AVF release: [v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1)** (upstream v1.8.1 sync: Companion Porch, 3D Whale Island, SAF directory sharing, major performance work; AVF 2 vCPUs 3GB + 2GB workspace, DSH engine 0.2.2-rc.1)
 >
 > | Download | Description |
 > |---|---|
-> | [dsh-go-1.7.0-avf.7-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.7.0-avf.7/dsh-go-1.7.0-avf.7-arm64-noproot.apk) | **Recommended**: AVF-only, no PRoot, ~944 MB |
+> | [dsh-go-1.8.1-avf.1-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1/dsh-go-1.8.1-avf.1-arm64-noproot.apk) | **Recommended**: AVF-only, no PRoot, ~945 MB |
 >
 > This release ships only the noproot (AVF-only) APK; for the standard build with the PRoot compatible launch use [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4). ⚠️ From v1.7.0-avf.6 a fixed release key is used, different from avf.4/avf.5: **uninstall first**. avf.6 and later formal releases share this key and install in place with in-app updates.
 >
@@ -41,7 +41,7 @@
 >
 > 🛠 v1.7.0-avf.5 / v1.7.0-avf.6 fix the AVF engine stop/restart crash ([issue #37](https://github.com/nudtpc632/DshGo-avf/issues/37)): avf.4 shipped a stale `libvsock_client.so` missing `shutdownNative`. avf.6 is the formal full-build-chain release: the vsock JNI is rebuilt on every build and APK symbols are gated ([PR #38](https://github.com/nudtpc632/DshGo-avf/pull/38)), with a fixed release key.
 >
-> 🆕 v1.7.0-avf.7: the noproot build goes straight to AVF on first run, no PRoot/AVF backend question ([issue #42](https://github.com/nudtpc632/DshGo-avf/issues/42)); same key as avf.6, installs in place with data kept.
+> 🆕 v1.8.1-avf.1: the noproot build goes straight to AVF on first run, no PRoot/AVF backend question ([issue #42](https://github.com/nudtpc632/DshGo-avf/issues/42)); same key as avf.6, installs in place with data kept.
 >
 > 🔔 From v1.5.0-avf.1, in-app update checks read this repository's releases only and can upgrade in place ([issue #5](https://github.com/nudtpc632/DshGo-avf/issues/5)); upgrading from 1.4.x or an upstream build needs one manual install (different signature: uninstall first).
 >
@@ -93,7 +93,7 @@
 <a id="download"></a>
 <h3 align="center">Download DSHGO-AVF</h3>
 
-<p align="center">Download the DSHGO-AVF build maintained by this repository (currently v1.7.0-avf.7, arm64 noproot; the installed app still displays the name DSH Go). For the PRoot compatible launch use the v1.6.1-avf.4 standard build.</p>
+<p align="center">Download the DSHGO-AVF build maintained by this repository (currently v1.8.1-avf.1, arm64 noproot; the installed app still displays the name DSH Go). For the PRoot compatible launch use the v1.6.1-avf.4 standard build.</p>
 
 <p align="center">
   <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="Download AVF edition from GitHub Releases" src="https://img.shields.io/badge/GitHub%20Releases-Download%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="Upstream original download" src="https://img.shields.io/badge/Upstream%20original-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
