@@ -124,6 +124,9 @@ class ProcessLaunchGuardTest {
         diagnosticJavaOwner,
         // Only the standard fixed-argv self-update command, separately constrained below.
         updateJavaOwner,
+        // The fork's AVF backend launches the shell `vm run` tool with fixed argv via
+        // Java's fd-closing ProcessBuilder (docs/design/avf-backend.md §6).
+        "app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/avf/AvfVm.kt",
     )
     private val localHelper = "app/lib/remote/ssh/remote_shell.dart"
 
