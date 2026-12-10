@@ -128,11 +128,16 @@ rm -rf "$staging"; mkdir -p "$staging"
 fakeroot sh -c '
   set -e
   tar -xf "$1" -C "$2"
-  cp "$3" "$2/init"; chmod 0755 "$2/init"
+  # Strip CR: a Windows checkout (autocrlf) leaves CRLF in these text files;
+  # the kernel shebang parser does not strip \r, so a CRLF /init fails with
+  # ENOENT and the guest panics (issue #41).
+  tr -d "\r" < "$3" > "$2/init"; chmod 0755 "$2/init"
   cp "$4" "$2/opt/dsh-go/vsock-tcp-bridge"; chmod 0755 "$2/opt/dsh-go/vsock-tcp-bridge"
-  cp "$5" "$2/opt/dsh-go/vm-ctl.mjs"; chmod 0644 "$2/opt/dsh-go/vm-ctl.mjs"
+  tr -d "\r" < "$5" > "$2/opt/dsh-go/vm-ctl.mjs"; chmod 0644 "$2/opt/dsh-go/vm-ctl.mjs"
   mkdir -p "$2/opt/dsh-app/phone" "$2/var/lib/dsh-app/phone"
-  cp "$7/relay.cjs" "$7/diagnostics-policy.mjs" "$7/phone.patch.yml" "$2/opt/dsh-app/phone/"
+  for f in relay.cjs diagnostics-policy.mjs phone.patch.yml; do
+    tr -d "\r" < "$7/$f" > "$2/opt/dsh-app/phone/$f"
+  done
   chmod 0644 "$2/opt/dsh-app/phone/"*
   chmod 0700 "$2/var/lib/dsh-app/phone"
   # size: unpacked bytes + 50% headroom. 25% left the ro root ~90% full after

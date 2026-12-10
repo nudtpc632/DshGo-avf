@@ -1,4 +1,4 @@
-#!/usr/bin/busybox sh
+#!/usr/bin/sh
 # dsh-Go AVF guest init (root= direct boot, read-only ext4 root, no initramfs).
 # Runs as PID 1 from the ro rootfs. Writable state lives on tmpfs; the host
 # persists it over the vsock control channel (vport 3081, see vm-ctl.mjs).
