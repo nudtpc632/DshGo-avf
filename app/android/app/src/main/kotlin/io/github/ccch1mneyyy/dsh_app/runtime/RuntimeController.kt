@@ -219,6 +219,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         "avfEngineAvailable" to avfEngineAvailable(),
         "avfEngineActive" to (avfProcess != null),
         "avfEngineFailed" to avfEngine().failed,
+        // AVF-only build (VM image bundled, no PRoot rootfs archive): the UI
+        // must not offer a PRoot/AVF choice — there is nothing to switch to.
+        "avfOnly" to avfOnly,
         "tawcRecoveryAvailable" to (failure?.prootCompatibilityFailure == true && !currentModeSafe() &&
             tawcEngine().saved != true && tawcEngineUnavailable() == null),
         "currentExecutionMode" to (process?.executionMode ?: if (avfProcess != null) "avf" else null),

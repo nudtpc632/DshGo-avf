@@ -2,6 +2,32 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 1.7.0-avf.6 · 2026-12-10
+
+### 中文
+
+- **修复：AVF 模式下「停止/重启引擎」闪退（issue #37）。** avf.4 打包了 a3029f81 之前编译的旧 `libvsock_client.so`（缺 `shutdownNative` JNI 符号），任何引擎停止路径抛 `UnsatisfiedLinkError` 杀死整个 App。avf.5 为换库重签的热修复包；本版为完整构建链正式版。
+- **构建门禁（PR #38）**：`build-apk.sh` 每次构建逐 flavor 强制重建 vsock JNI（仿 tawcroot 模式，失败清旧库、release 阻断）；`check_apk_jni.py` 校验 APK 内 vsock 库导出 `Vsock.kt` 声明的全部 JNI 符号（清单从 Kotlin `external fun` 自动推导）。
+- **固定发布密钥**：`CN=DSHGO-AVF`（30 年有效期，仓库外保管）。与 avf.4/avf.5 签名不同，需卸载后安装；此后正式版同签名，支持覆盖升级与 App 内自更新。
+- **Windows/WSL 构建修复（issue #41）**：`runtime/vm/init` 的 CRLF 行尾导致内核 shebang 解析 ENOENT、VM 无法启动；镜像组装时对 init/vm-ctl/phone 文本文件统一剥 CR。init shebang 改为 `#!/usr/bin/sh`（Ubuntu 24.04 的 busybox-static 无 sh applet，rootfs 内 `/usr/bin/sh → dash`）。
+- 引擎输入与 avf.4 完全一致（DSH 0.2.2-rc.1 / Node 24.22.1 / Ubuntu 24.04.5 / r15 补丁链）；镜像在 WSL2/Ubuntu 24.04 构建，rootfs 内容一致，ext4 字节因 mkfs.ext4 版本差异略有不同。
+
+#### 验证情况
+
+`check_apk_jni.py`（含 vsock 符号门禁）通过；`check_runtime_bundle.py` 预检通过（schema 1, 4 files）；vsock JNI 重建 9016 字节、7 符号齐全；VM 镜像 adb push 后 `vm run` 直接启动验证：`/init` 正常执行 → dsh web ready → vsock 桥接就绪。热修复包 avf.5（同库同引擎）已在长城 pd2508 真机验证停止/重启/再启动全链路无闪退。主机：新增 avfOnly 选择测试 4 过、direct_engine_settings 25 过、local_optional + performance_ui 59 过。
+
+### English
+
+- **Fix: the AVF engine stop/restart crash (issue #37).** avf.4 shipped a `libvsock_client.so` compiled before a3029f81, missing the `shutdownNative` JNI symbol; every engine-stop path threw `UnsatisfiedLinkError` and killed the app. avf.5 was a repacked hotfix; this is the formal full-build-chain release.
+- **Build gates (PR #38)**: `build-apk.sh` rebuilds the vsock JNI per flavor on every build (tawcroot pattern: stale library removed on failure, release blocked); `check_apk_jni.py` verifies every bundled vsock library exports all JNI symbols `Vsock.kt` declares (list derived from the Kotlin `external fun` declarations).
+- **Fixed release key**: `CN=DSHGO-AVF` (30-year validity, kept outside the repo). Different from avf.4/avf.5: uninstall first; later formal releases share this key and install in place with in-app updates.
+- **Windows/WSL build fix (issue #41)**: CRLF line endings in `runtime/vm/init` made the kernel shebang parser fail with ENOENT and the guest panic; image assembly now strips CR from init/vm-ctl/phone text files. The init shebang is `#!/usr/bin/sh` (Ubuntu 24.04's busybox-static has no sh applet; the rootfs has `/usr/bin/sh → dash`).
+- Engine inputs identical to avf.4 (DSH 0.2.2-rc.1 / Node 24.22.1 / Ubuntu 24.04.5 / r15 patch chain); the image was built on WSL2/Ubuntu 24.04 with identical rootfs content, ext4 bytes differ slightly due to the mkfs.ext4 version.
+
+#### Testing
+
+`check_apk_jni.py` (with the vsock symbol gate) passes; `check_runtime_bundle.py` preflight passes (schema 1, 4 files); the rebuilt vsock JNI is 9016 bytes with all 7 symbols; the VM image pushed via adb and started with `vm run` boots cleanly: `/init` runs → dsh web ready → vsock bridges up. The avf.5 hotfix (same library, same engine) verified the full stop/restart/rebind chain on a Great Wall pd2508 with no crash. Host: 4 new avfOnly choice tests pass, direct_engine_settings 25 pass, local_optional + performance_ui 59 pass.
+
 ## 1.7.0-avf.4 · 2026-12-06
 
 ### 中文

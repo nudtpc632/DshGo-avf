@@ -164,10 +164,12 @@ class _RuntimeChoiceViewState extends ConsumerState<RuntimeChoiceView> {
   }
 
   /// Standard Android build: PRoot runtime and VM image both bundled, and the
-  /// device can run the VM (permissions granted).
+  /// device can run the VM (permissions granted). An AVF-only build has no
+  /// PRoot rootfs to choose — AVF is the engine, no choice offered (issue #42).
   bool _bothBackends(WidgetRef ref) {
     final status = ref.watch(localRuntimeProvider).status;
     return ref.watch(androidSystemFeaturesProvider) &&
+        !status.avfOnly &&
         status.avfEngineAvailable &&
         status.bundledVersion != null;
   }

@@ -206,6 +206,7 @@ class RuntimeStatus {
     this.avfEngineAvailable = false,
     this.avfEngineActive = false,
     this.avfEngineFailed = false,
+    this.avfOnly = false,
     this.tawcRecoveryAvailable = false,
     this.currentExecutionMode,
     this.launchSelectedMode,
@@ -293,6 +294,11 @@ class RuntimeStatus {
 
   /// The AVF backend failed to start DSH with this image; compatible launch until re-enabled.
   final bool avfEngineFailed;
+
+  /// AVF-only build: the VM image is bundled but no PRoot rootfs archive.
+  /// There is no compatible launch to choose or fall back to; the UI must not
+  /// offer a PRoot/AVF choice (issue #42).
+  final bool avfOnly;
 
   /// Android can offer the opt-in launcher for the most recent PRoot failure.
   final bool tawcRecoveryAvailable;
@@ -390,6 +396,7 @@ class RuntimeStatus {
     avfEngineAvailable: map['avfEngineAvailable'] == true,
     avfEngineActive: map['avfEngineActive'] == true,
     avfEngineFailed: map['avfEngineFailed'] == true,
+    avfOnly: map['avfOnly'] == true,
     tawcRecoveryAvailable: map['tawcRecoveryAvailable'] == true,
     currentExecutionMode: map['currentExecutionMode'] as String?,
     launchSelectedMode: map['launchSelectedMode'] as String?,
