@@ -206,24 +206,6 @@ class CardCodec {
     }
   }
 
-  /// Decodes an image directly, without reading or adopting card metadata.
-  /// Callers run this CPU work in the existing image isolate boundary.
-  static Uint8List avatarPng(Uint8List bytes) {
-    try {
-      final decoded = image.decodeImage(bytes);
-      if (decoded == null) {
-        throw const FormatException('The avatar is not a supported image.');
-      }
-      if (_startsWith(bytes, _pngSignature)) {
-        _pngChunks(bytes);
-        return Uint8List.fromList(bytes);
-      }
-      return Uint8List.fromList(image.encodePng(decoded));
-    } on image.ImageException catch (error) {
-      throw FormatException(error.message);
-    }
-  }
-
   /// Internal authoritative library JSON route. Validation uses a detached
   /// runtime projection; it must not adopt `_upgrade` defaults into the stored
   /// V3 data or replace the import container/media retained by the library.
