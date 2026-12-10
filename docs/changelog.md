@@ -2,6 +2,30 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 1.8.1-avf.1 · 2026-12-11
+
+### 中文
+
+- **同步上游 v1.8.0 + v1.8.1**（2747 提交）：伙伴门廊（邻里串门与明信片，端到端加密）、3D 鲸屿盒庭藏品、全记录可调玻璃球、Android Ubuntu SAF 目录共享与根目录维护模式、来过的日子日历、聊天引用回复；超长对话/冷启动/120Hz 续航提速，酒馆 35+ 项优化；1.8.1 修复门廊/酒馆第三方模型支持。
+- **AVF 镜像按 1.8.1 补丁链重建**（290 补丁，r15-…-vmb5f19ac61116）；引擎 DSH 0.2.2-rc.1 / Node 24.22.1 不变。
+- fork 定制全部保留：自更新本仓库源（#5）、noproot 首启直走 AVF（#42）、vsock 构建门禁（#38）、init 修复（#41）。554 个合并冲突解决，l10n 重新生成（84 parts / 9606 keys）。
+- 与 avf.6/avf.7 同签名，覆盖安装数据保留。
+
+#### 验证情况
+
+长城 pd2508（Android 16）真机：avf.7 → 1.8.1-avf.1 覆盖安装；AVF 冷启动 cid=2049、restored 10 files；重启/停止（含确认）/再启动/强杀冷启动全链路无闪退；伙伴小屋「门廊」页签存在。主机：flutter analyze 无 error/warning；逻辑测试全过（update/onboarding/engine/runtime 496 过，1 个 Windows 环境性失败与上游一致）；golden 测试因 Windows 字体替代存在像素差异（Linux CI 为准）；dsh_client 2727 过 / 1 个 NTFS 尾随空格环境性失败。
+
+### English
+
+- **Synced upstream v1.8.0 + v1.8.1** (2747 commits): Companion Porch (neighbors, visits, postcards; end-to-end encrypted), 3D Whale Island diorama, adjustable full-log glass ball, Android Ubuntu SAF directory sharing and rootfs maintenance mode, visit calendar, quote-reply; long-thread / cold-start / 120Hz battery performance work, 35+ tavern improvements; 1.8.1 fixes third-party models for porch and tavern.
+- **AVF image rebuilt with the 1.8.1 patch chain** (290 patches, r15-…-vmb5f19ac61116); engine DSH 0.2.2-rc.1 / Node 24.22.1 unchanged.
+- All fork customizations preserved: self-update from this repo (#5), noproot straight-to-AVF (#42), vsock build gate (#38), init fix (#41). 554 merge conflicts resolved; l10n regenerated (84 parts / 9606 keys).
+- Same key as avf.6/avf.7; installs in place with data kept.
+
+#### Testing
+
+Great Wall pd2508 (Android 16): in-place avf.7 → 1.8.1-avf.1; AVF cold start cid=2049, restored 10 files; restart / stop (with confirm) / start-again / force-stop cold restart all crash-free; the Porch tab is present. Host: flutter analyze no errors/warnings; logic tests pass (496 in update/onboarding/engine/runtime, 1 Windows-environmental failure identical to upstream); golden tests show pixel diffs from Windows font substitution (Linux CI authoritative); dsh_client 2727 pass / 1 NTFS trailing-space environmental failure.
+
 ## 1.7.0-avf.6 · 2026-12-10
 
 ### 中文
