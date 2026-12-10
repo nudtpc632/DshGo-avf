@@ -26,6 +26,18 @@ const updateRepo = 'ccch1mneyyy/dsh-go';
 /// upstream PRoot one (issue #5).
 const updateReleaseRepo = 'nudtpc632/DshGo-avf';
 
+/// Gitee mirror of this fork's releases. GitHub's API and asset CDN are
+/// unreachable on many CN networks (issue #46); Gitee is directly reachable
+/// there and carries the same release metadata. The APK itself stays on
+/// GitHub (Gitee attachments cap below the APK size); the release body's
+/// mirror link and the accelerators cover the download.
+const updateGiteeRepo = 'openkylin/dsh-go-avf';
+
+/// Gitee `releases/latest` REST API. Same shape as GitHub's for the fields
+/// we read (tag_name, name, body, assets[].name/browser_download_url/size);
+/// no digest field, so SHA-256 comes from the SHA256SUMS asset as usual.
+final giteeLatestApi = Uri.parse('https://gitee.com/api/v5/repos/$updateGiteeRepo/releases/latest');
+
 /// `releases/latest` of the REST API: tag, notes, assets with sizes and
 /// SHA-256 digests. Unauthenticated: 60 requests per hour per IP.
 final githubLatestApi = Uri.parse('https://api.github.com/repos/$updateReleaseRepo/releases/latest');
@@ -221,6 +233,9 @@ enum EndpointKind {
   /// GitHub REST `releases/latest` JSON.
   githubApi,
 
+  /// Gitee REST `releases/latest` JSON (same release, CN-reachable; issue #46).
+  giteeApi,
+
   /// An `update.json` manifest (release asset or self-hosted feed).
   manifest,
 }
@@ -284,6 +299,11 @@ class UpdateSources {
       ...manifests.where((e) => !e.isAccelerator),
       if (useGithubApi)
         UpdateEndpoint(id: 'api', kind: EndpointKind.githubApi, url: githubLatestApi, mirrorId: UpdateMirror.github.id),
+      // Gitee carries the same releases and is reachable where GitHub is not
+      // (issue #46). An official source, not an accelerator: it may establish
+      // the latest release on its own.
+      if (useGithubApi)
+        UpdateEndpoint(id: 'gitee', kind: EndpointKind.giteeApi, url: giteeLatestApi, mirrorId: null),
       ..._preferFirst(manifests.where((e) => e.isAccelerator).toList(), (e) => e.id == preferred),
     ];
   }
