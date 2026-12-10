@@ -82,9 +82,17 @@ class UpdateChecker {
     // The API and the direct GitHub manifest point to the same release. Only
     // spend API quota when GitHub's manifest was unavailable.
     final githubAnswered = official.indexWhere((e) => e.mirrorId == UpdateMirror.github.id);
+    // Gitee carries the same releases and is reachable where GitHub is not
+    // (issue #46). Ask it in parallel with the GitHub API whenever GitHub's
+    // manifest was unavailable; a newer answer wins (collect compares), and
+    // an established release from either skips the accelerators.
     if (githubAnswered < 0 || results[githubAnswered] is! ReleaseInfo) {
-      for (final endpoint in endpoints.where((e) => e.kind == EndpointKind.githubApi)) {
-        collect(endpoint, await _try(endpoint));
+      final apis = endpoints
+          .where((e) => e.kind == EndpointKind.githubApi || e.kind == EndpointKind.giteeApi)
+          .toList();
+      final apiResults = await Future.wait(apis.map(_try));
+      for (var i = 0; i < apis.length; i++) {
+        collect(apis[i], apiResults[i]);
       }
     }
     // Unofficial mirrors keep checks working when all official routes fail,
@@ -150,6 +158,10 @@ class UpdateChecker {
       final json = jsonDecode(body);
       return switch (endpoint.kind) {
         EndpointKind.githubApi => parseGithubRelease(json),
+        // Gitee's releases/latest carries the same fields we read; assets
+        // point at Gitee (SHA256SUMS) or GitHub (the APK, via the body link
+        // the publisher keeps there). parseGithubRelease reads both hosts.
+        EndpointKind.giteeApi => parseGithubRelease(json),
         EndpointKind.manifest => parseUpdateManifest(json, base: endpoint.url),
       };
     } on Object {
