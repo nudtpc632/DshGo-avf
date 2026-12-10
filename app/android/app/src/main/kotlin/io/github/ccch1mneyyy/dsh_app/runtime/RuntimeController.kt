@@ -845,7 +845,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         timeline.requested()
         if (useAvf || avfOnly) {
             startAvfProcess(gen)
-            return
+            return true
         }
         worker.execute {
             var launched: DshProcess? = null
