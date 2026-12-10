@@ -103,12 +103,15 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
           value: status.tawcEngineEnabled,
           onChanged: tawcEnabled ? _changeTawc : null,
         ),
-        SettingsSwitchTile(
-          title: l10n.phoneAvfEngine,
-          subtitle: avfHint,
-          value: status.avfEngineEnabled,
-          onChanged: avfEnabled ? _changeAvf : null,
-        ),
+        // An AVF-only build has no other launch: AVF is the engine, always on
+        // (native forces it); a switch here could only confuse (issue #42).
+        if (!status.avfOnly)
+          SettingsSwitchTile(
+            title: l10n.phoneAvfEngine,
+            subtitle: avfHint,
+            value: status.avfEngineEnabled,
+            onChanged: avfEnabled ? _changeAvf : null,
+          ),
       ],
     );
   }

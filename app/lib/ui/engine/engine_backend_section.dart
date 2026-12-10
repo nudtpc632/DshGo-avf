@@ -34,6 +34,7 @@ class _EngineBackendSectionState extends ConsumerState<EngineBackendSection> {
     // Only builds that ship both backends offer the choice; an AVF-only build
     // has nothing to switch to, and other platforms have no PRoot at all.
     if (!ref.watch(androidSystemFeaturesProvider) ||
+        status.avfOnly ||
         !status.avfEngineAvailable ||
         status.bundledVersion == null) {
       return const SizedBox.shrink();
