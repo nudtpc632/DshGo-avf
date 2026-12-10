@@ -22,9 +22,6 @@ import 'companion_backdrop.dart' show companionCardGlass;
 /// The room captures the original pending approval, never its successor card.
 typedef CompanionApprovalTarget = ({String eventId, String? callId, bool Function() isCurrent});
 
-/// The room captures the original pending approval, never its successor card.
-typedef CompanionApprovalTarget = ({String eventId, String? callId, bool Function() isCurrent});
-
 /// The approval or question her session [sessionId] is waiting on, or nothing.
 /// An approval comes first: the turn can't go on without it. An approval
 /// about a tool call waits for that call's details (its command or path)

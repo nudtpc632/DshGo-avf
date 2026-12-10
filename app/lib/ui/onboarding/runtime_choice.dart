@@ -154,7 +154,6 @@ class _RuntimeChoiceViewState extends ConsumerState<RuntimeChoiceView> {
                 }
                 widget.onLocal();
               },
-            RuntimeOption.local => widget.onLocal,
             RuntimeOption.remote => widget.onRemote,
             RuntimeOption.tavern => onTavern,
           },

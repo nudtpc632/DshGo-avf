@@ -254,13 +254,6 @@ final runActivityProvider = Provider.autoDispose.family<RunActivity?, String>(
   (ref, sessionId) => ref.watch(chatProvider(sessionId).select(runActivityOf)),
 );
 
-/// [runActivityOf] of a conversation, worked out once per chat update for the
-/// activity strip and the pet alike. Its titles are in the language of the
-/// moment: the app invalidates it after switching [appL10n].
-final runActivityProvider = Provider.autoDispose.family<RunActivity?, String>(
-  (ref, sessionId) => ref.watch(chatProvider(sessionId).select(runActivityOf)),
-);
-
 /// 生成中的这一刻在做什么:正在停止 > 等你 > 正在跑的工具 > 正在流的回复 /
 /// 推理 > 重试 > 等首字。
 RunActivity? runActivityOf(ChatState s) {
