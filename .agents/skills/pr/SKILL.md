@@ -15,3 +15,8 @@ Ship the current change as an internal pull request a reviewer can understand fr
    - **Verification**：实际执行的命令与结果；真机/桌面区分写清。
    正文用中文，一个人对另一个人说话。
 5. 用 `gh pr create --body-file` / `gh pr edit --body-file` 发布，再 `gh pr view` 确认渲染结果；报告 PR URL、关联 issue 和 CI 状态。
+6. 双推与跨平台对齐（本仓库同时推 GitHub 与 Gitee）：
+   - 分支推送后确认两个远端都有该分支（`git push origin <branch>` 已配双推；GitHub 直连被重置时用 gh-proxy.com 代理或稍后重试）。
+   - **合并后立即同步 Gitee issue 状态**：GitHub 的 `Closes #N` 只关 GitHub，不跨平台。逐个把 Gitee 对应 issue 补关闭并附一句合并提交说明（Gitee API：`PATCH /repos/openkylin/issues/{number}`，body 带 `repo=dsh-go-avf`、`state=closed`）。
+   - Gitee 不允许对已合入 main 的内容创建 PR（「目标分支和源分支不存在差异」）；PR 记录以 GitHub 为准，在 Gitee 台账 issue（IKZWLT）补记映射表即可，不要为造 PR 记录而重建分支。
+   - 合并后清理两个远端与本地的工作分支，main 双推对齐，报告最终提交。
