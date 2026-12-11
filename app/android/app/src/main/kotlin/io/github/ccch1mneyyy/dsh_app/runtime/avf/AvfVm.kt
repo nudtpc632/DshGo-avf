@@ -102,7 +102,7 @@ class AvfVm(private val image: AvfImage) {
          */
         fun supported(context: Context): Boolean =
             File(VM_TOOL).canExecute() &&
-                AvfImage.findGuestKernel() != null &&
+                AvfImage.hasBundledKernel(context) &&
                 context.checkSelfPermission(MANAGE_VM_PERMISSION) == PackageManager.PERMISSION_GRANTED &&
                 context.checkSelfPermission(CUSTOM_VM_PERMISSION) == PackageManager.PERMISSION_GRANTED
     }
