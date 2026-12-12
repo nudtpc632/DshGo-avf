@@ -40,6 +40,153 @@ This release introduces real cross-phone companion conversations with shared vis
 - **Companion Porch upgrades & hardening.** A single pairing code now welcomes multiple friends during its 30-minute window and lists everyone who arrived under it; lists with 6 or more neighbors gain a search bar, and neighbors can be pinned from their sheet or by long-pressing a row. Reinstalling the app on either side can now repair an existing pairing by rescanning a fresh code, with stronger identity and journal recovery when secure storage is cleared. Outings also better parse wrapped or reasoning-prefixed JSON replies across third-party models, retry unrenderable text, report busy or rate-limited hosts accurately, stop in-flight visits on companion switches or cancels, unblock all-digit GitHub handles on first cards, recover from failed draft saves, and cut down redundant mailbox and contact rescans.
 - **Market caching, Workshop management & guides.** The Plugin Market auto-heals corrupt 304 caches with serialized writes and view-scoped refreshes; unfinished Workshop submissions can be withdrawn; download refresh errors surface clearly; and user guides (including HarmonyOS and bundled guide skills) are refreshed with a dedicated Companion Cabin, Porch & Whale Island chapter.
 
+## 1.8.1-avf.1 · 2026-12-11
+
+### 中文
+
+- **同步上游 v1.8.0 + v1.8.1**（2747 提交）：伙伴门廊（邻里串门与明信片，端到端加密）、3D 鲸屿盒庭藏品、全记录可调玻璃球、Android Ubuntu SAF 目录共享与根目录维护模式、来过的日子日历、聊天引用回复；超长对话/冷启动/120Hz 续航提速，酒馆 35+ 项优化；1.8.1 修复门廊/酒馆第三方模型支持。
+- **AVF 镜像按 1.8.1 补丁链重建**（290 补丁，r15-…-vmb5f19ac61116）；引擎 DSH 0.2.2-rc.1 / Node 24.22.1 不变。
+- fork 定制全部保留：自更新本仓库源（#5）、noproot 首启直走 AVF（#42）、vsock 构建门禁（#38）、init 修复（#41）。554 个合并冲突解决，l10n 重新生成（84 parts / 9606 keys）。
+- 与 avf.6/avf.7 同签名，覆盖安装数据保留。
+
+#### 验证情况
+
+长城 pd2508（Android 16）真机：avf.7 → 1.8.1-avf.1 覆盖安装；AVF 冷启动 cid=2049、restored 10 files；重启/停止（含确认）/再启动/强杀冷启动全链路无闪退；伙伴小屋「门廊」页签存在。主机：flutter analyze 无 error/warning；逻辑测试全过（update/onboarding/engine/runtime 496 过，1 个 Windows 环境性失败与上游一致）；golden 测试因 Windows 字体替代存在像素差异（Linux CI 为准）；dsh_client 2727 过 / 1 个 NTFS 尾随空格环境性失败。
+
+### English
+
+- **Synced upstream v1.8.0 + v1.8.1** (2747 commits): Companion Porch (neighbors, visits, postcards; end-to-end encrypted), 3D Whale Island diorama, adjustable full-log glass ball, Android Ubuntu SAF directory sharing and rootfs maintenance mode, visit calendar, quote-reply; long-thread / cold-start / 120Hz battery performance work, 35+ tavern improvements; 1.8.1 fixes third-party models for porch and tavern.
+- **AVF image rebuilt with the 1.8.1 patch chain** (290 patches, r15-…-vmb5f19ac61116); engine DSH 0.2.2-rc.1 / Node 24.22.1 unchanged.
+- All fork customizations preserved: self-update from this repo (#5), noproot straight-to-AVF (#42), vsock build gate (#38), init fix (#41). 554 merge conflicts resolved; l10n regenerated (84 parts / 9606 keys).
+- Same key as avf.6/avf.7; installs in place with data kept.
+
+#### Testing
+
+Great Wall pd2508 (Android 16): in-place avf.7 → 1.8.1-avf.1; AVF cold start cid=2049, restored 10 files; restart / stop (with confirm) / start-again / force-stop cold restart all crash-free; the Porch tab is present. Host: flutter analyze no errors/warnings; logic tests pass (496 in update/onboarding/engine/runtime, 1 Windows-environmental failure identical to upstream); golden tests show pixel diffs from Windows font substitution (Linux CI authoritative); dsh_client 2727 pass / 1 NTFS trailing-space environmental failure.
+
+## 1.7.0-avf.6 · 2026-12-10
+
+### 中文
+
+- **修复：AVF 模式下「停止/重启引擎」闪退（issue #37）。** avf.4 打包了 a3029f81 之前编译的旧 `libvsock_client.so`（缺 `shutdownNative` JNI 符号），任何引擎停止路径抛 `UnsatisfiedLinkError` 杀死整个 App。avf.5 为换库重签的热修复包；本版为完整构建链正式版。
+- **构建门禁（PR #38）**：`build-apk.sh` 每次构建逐 flavor 强制重建 vsock JNI（仿 tawcroot 模式，失败清旧库、release 阻断）；`check_apk_jni.py` 校验 APK 内 vsock 库导出 `Vsock.kt` 声明的全部 JNI 符号（清单从 Kotlin `external fun` 自动推导）。
+- **固定发布密钥**：`CN=DSHGO-AVF`（30 年有效期，仓库外保管）。与 avf.4/avf.5 签名不同，需卸载后安装；此后正式版同签名，支持覆盖升级与 App 内自更新。
+- **Windows/WSL 构建修复（issue #41）**：`runtime/vm/init` 的 CRLF 行尾导致内核 shebang 解析 ENOENT、VM 无法启动；镜像组装时对 init/vm-ctl/phone 文本文件统一剥 CR。init shebang 改为 `#!/usr/bin/sh`（Ubuntu 24.04 的 busybox-static 无 sh applet，rootfs 内 `/usr/bin/sh → dash`）。
+- 引擎输入与 avf.4 完全一致（DSH 0.2.2-rc.1 / Node 24.22.1 / Ubuntu 24.04.5 / r15 补丁链）；镜像在 WSL2/Ubuntu 24.04 构建，rootfs 内容一致，ext4 字节因 mkfs.ext4 版本差异略有不同。
+
+#### 验证情况
+
+`check_apk_jni.py`（含 vsock 符号门禁）通过；`check_runtime_bundle.py` 预检通过（schema 1, 4 files）；vsock JNI 重建 9016 字节、7 符号齐全；VM 镜像 adb push 后 `vm run` 直接启动验证：`/init` 正常执行 → dsh web ready → vsock 桥接就绪。热修复包 avf.5（同库同引擎）已在长城 pd2508 真机验证停止/重启/再启动全链路无闪退。主机：新增 avfOnly 选择测试 4 过、direct_engine_settings 25 过、local_optional + performance_ui 59 过。
+
+### English
+
+- **Fix: the AVF engine stop/restart crash (issue #37).** avf.4 shipped a `libvsock_client.so` compiled before a3029f81, missing the `shutdownNative` JNI symbol; every engine-stop path threw `UnsatisfiedLinkError` and killed the app. avf.5 was a repacked hotfix; this is the formal full-build-chain release.
+- **Build gates (PR #38)**: `build-apk.sh` rebuilds the vsock JNI per flavor on every build (tawcroot pattern: stale library removed on failure, release blocked); `check_apk_jni.py` verifies every bundled vsock library exports all JNI symbols `Vsock.kt` declares (list derived from the Kotlin `external fun` declarations).
+- **Fixed release key**: `CN=DSHGO-AVF` (30-year validity, kept outside the repo). Different from avf.4/avf.5: uninstall first; later formal releases share this key and install in place with in-app updates.
+- **Windows/WSL build fix (issue #41)**: CRLF line endings in `runtime/vm/init` made the kernel shebang parser fail with ENOENT and the guest panic; image assembly now strips CR from init/vm-ctl/phone text files. The init shebang is `#!/usr/bin/sh` (Ubuntu 24.04's busybox-static has no sh applet; the rootfs has `/usr/bin/sh → dash`).
+- Engine inputs identical to avf.4 (DSH 0.2.2-rc.1 / Node 24.22.1 / Ubuntu 24.04.5 / r15 patch chain); the image was built on WSL2/Ubuntu 24.04 with identical rootfs content, ext4 bytes differ slightly due to the mkfs.ext4 version.
+
+#### Testing
+
+`check_apk_jni.py` (with the vsock symbol gate) passes; `check_runtime_bundle.py` preflight passes (schema 1, 4 files); the rebuilt vsock JNI is 9016 bytes with all 7 symbols; the VM image pushed via adb and started with `vm run` boots cleanly: `/init` runs → dsh web ready → vsock bridges up. The avf.5 hotfix (same library, same engine) verified the full stop/restart/rebind chain on a Great Wall pd2508 with no crash. Host: 4 new avfOnly choice tests pass, direct_engine_settings 25 pass, local_optional + performance_ui 59 pass.
+
+## 1.7.0-avf.4 · 2026-12-06
+
+### 中文
+
+- **工作空间 1.5G → 2G，虚拟机内存 2G → 3G（issue #35，方案 C）。** workspace 是内存盘（tmpfs），上限受 guest 内存约束；3G 内存给引擎留 ~1G 余量（原 ~512M）。未写入的上限不占宿主内存（balloon page reporting）。
+- 工作空间仍是会话级：重启清空；持久数据（模型配置、对话）在 DSH_HOME 快照，不受影响。
+- 镜像重建：`r15-…-vm388502abf7c9`。
+
+#### 验证情况
+
+长城 pd2508（Android 16）真机：覆盖安装 avf.3 → avf.4；`df -h /root/workspace` = 2.0G、MemTotal ≈ 3G、nproc = 2；600MB dd 写入 1.49s（423 MB/s），写入后 df 30%，删除即释放；强杀冷启动 ~8.6s、17 文件配置恢复、手机桥重连；宿主 MemAvailable ~23.5G，无可感知压力。
+
+### English
+
+- **Workspace 1.5G → 2G, guest memory 2G → 3G (issue #35, plan C).** The workspace is a tmpfs capped by guest RAM; 3G leaves ~1G for the engine (was ~512M). Unwritten caps cost the host nothing (balloon page reporting).
+- The workspace stays session-scoped (cleared on restart); persistent data lives in DSH_HOME snapshots.
+- Image rebuilt: `r15-…-vm388502abf7c9`.
+
+#### Testing
+
+Great Wall pd2508 (Android 16): in-place upgrade avf.3 → avf.4; `df -h /root/workspace` = 2.0G, MemTotal ~3G, nproc = 2; a 600MB dd write in 1.49s (423 MB/s), df 30% while written, freed on delete; force-stop cold restart ~8.6s with 17-file configuration restore and phone bridge reconnect; host MemAvailable ~23.5G, no perceptible pressure.
+
+## 1.7.0-avf.3 · 2026-12-06
+
+### 中文
+
+- **AVF 虚拟机 2 vCPU + 2GB 内存（issue #33）。** `vm run --cpu-topology match_host` + 内核参数 `maxcpus=2`：任意宿主上 guest 都是 2 核（此前 1 核）；内存保持 2GB。
+- **根分区余量修正。** 只读根镜像 ext4 余量 25%→50%（768M→924M）：`df /` 从 90%（剩 77M）降到 74%（剩 229M），agent 不再误报「磁盘紧张」。根分区只读，可写工作区仍在 1.5G tmpfs。
+- 镜像重建：`r15-…-vm2f836216cb6c`。
+
+#### 验证情况
+
+长城 pd2508（Android 16）真机：覆盖安装 avf.2 → avf.3；guest `smp: Brought up 1 node, 2 CPUs`、终端 `nproc`=2、MemTotal≈2G、`df -h /` 74%/229M 可用；Qwen4 Max 聊天完整跑通（含命令审批流程）；强杀冷启动 ~7.6s、配置恢复、手机桥重连、终端正常。
+
+### English
+
+- **2 vCPUs + 2GB for the AVF guest (issue #33)** (was 1 vCPU): `--cpu-topology match_host` capped by the `maxcpus=2` boot param.
+- **Roomier read-only root**: ext4 headroom 25%→50% (768M→924M); `df /` drops from 90% to 74% (229M free) so the agent no longer reports a nearly-full disk. The writable workspace stays on the 1.5G tmpfs.
+- Image rebuilt: `r15-…-vm2f836216cb6c`.
+
+#### Testing
+
+Great Wall pd2508 (Android 16): in-place upgrade avf.2 → avf.3; guest brings up 2 CPUs, terminal `nproc`=2, MemTotal ~2G, `df -h /` 74% with 229M free; a full Qwen4 Max chat round-trip including the command-approval flow; force-stop cold restart ~7.6s with configuration restore, phone bridge reconnect, terminal working.
+
+## 1.7.0-avf.2 · 2026-12-06
+
+### 中文
+
+- **修复：AVF 版「终端」页恒报「没能启动终端」（issue #31）。** guest init 从未挂载 devpts、也没有 `/dev/ptmx` 节点，node-pty 打开伪终端必然失败。本版补上 `mknod ptmx` + `mount devpts`（标准容器配方），终端页恢复正常。此缺陷自 AVF 后端引入起就存在，非 1.7.0 同步引入；PRoot 版不受影响。
+- 镜像重建：`r15-…-vm7f6780898bf1`（仅 init 变更，其余与 avf.1 一致）。
+
+#### 验证情况
+
+长城 pd2508（Android 16 / SDK 36）真机：覆盖安装 avf.1 → avf.2，新镜像自动换入；终端 bash 打开并执行 `uname -a` / `df -h /root/workspace`（1.5G tmpfs）/ `ls /dev/pts` 回显正常，多终端 tab 正常；强杀冷启动 ~6.6s、DSH_HOME 恢复、手机桥 vsock 重连、重启后终端再次可用。
+
+### English
+
+- **Fix: the AVF build's Terminal page always reported "couldn't start the terminal" (issue #31).** The guest init never mounted devpts nor created `/dev/ptmx`, so node-pty's openpty always failed. This release adds the standard ptmx + devpts mounts; terminals work. Present since the AVF backend landed; PRoot builds unaffected.
+- Image rebuilt: `r15-…-vm7f6780898bf1` (init change only).
+
+#### Testing
+
+Great Wall pd2508 (Android 16 / SDK 36): in-place upgrade avf.1 → avf.2, new image swapped in automatically; the bash terminal runs `uname -a` / `df -h /root/workspace` (1.5G tmpfs) / `ls /dev/pts` with correct output, multiple terminal tabs work; force-stop cold restart ~6.6s with DSH_HOME restore, phone bridge vsock reconnect, terminal works after restart.
+
+## 1.7.0-avf.1 · 2026-12-06
+
+### 中文
+
+- **同步上游 v1.7.0。** 手机操控快车道与技能脚本回放、语音通话后台/锁屏保持、伙伴小屋重塑与看屏陪伴升级、消息原地切换版本、内联读图与富文件预览、主题工作室升级等上游 1.7.0 全部功能与修复（见下方 1.7.0 条目）。AVF 后端、noproot 构建与本仓库自更新（issue #5）保留。
+- **AVF 虚拟机镜像按 1.7.0 补丁链重建**（r15-…-vm5cef5994b1f0）：新增 companion-screen-lines / phone-task-* / piai-google-tool-signature 等 8 个 android 补丁与 dsh-go-bridge 更新；引擎版本不变（DSH 0.2.2-rc.1）。
+- **仅发布 noproot（AVF-only）安装包**；需要 PRoot 兼容启动请使用 v1.6.1-avf.4 标准版。
+- 构建预检接受 AVF-only（无 rootfs）清单；更新测试跟随上游 chimneys.ai 域名迁移。
+
+#### 验证情况
+
+长城 pd2508（Android 16 / SDK 36）真机：覆盖安装 1.6.1-avf.5 → 1.7.0-avf.1，`pm grant` 后 AVF 冷启动约 6.8s 就绪，115 个 DSH_HOME 文件恢复（模型配置、4 个会话保留）；强杀重启后配置完整恢复、手机桥 vsock 重连；vm-ctl status / token 换取 cookie / 桥 capabilities / inventory / 1.7.0 新增 screen-lines 路由均实测通过。主机：flutter analyze 干净、flutter test 全量、dsh_client（2102 过）、dsh_remote（670 过）、runtime node 测试 2525 过 / 0 失败（node 24.22.1，ext4）、l10n 与指南检查通过。
+
+### English
+
+- **Synced upstream v1.7.0.** All upstream 1.7.0 features and fixes (see the 1.7.0 entry below): phone-control fast lane and scripted skill replay, background/lock-screen voice calls, the redesigned companion room, in-place message version switching, inline image-read and rich file previews, the expanded Theme Studio. The AVF backend, noproot builds and this repo's self-update (issue #5) are preserved.
+- **AVF guest image rebuilt with the 1.7.0 patch chain** (r15-…-vm5cef5994b1f0): 8 new android-target patches (companion-screen-lines / phone-task-* / piai-google-tool-signature etc.) plus dsh-go-bridge updates; engine version unchanged (DSH 0.2.2-rc.1).
+- **Only the noproot (AVF-only) APK ships in this release**; for the PRoot compatible launch use the v1.6.1-avf.4 standard build.
+- The release preflight accepts AVF-only (no-rootfs) manifests; update tests follow the upstream chimneys.ai domain migration.
+
+#### Testing
+
+Great Wall pd2508 (Android 16 / SDK 36): in-place upgrade 1.6.1-avf.5 → 1.7.0-avf.1, AVF cold start ready in ~6.8s after `pm grant`, 115 DSH_HOME files restored (model providers and 4 sessions kept); a force-stop restart restores the configuration fully and the phone bridge reconnects over vsock; vm-ctl status, token→cookie exchange, bridge capabilities/inventory and the new 1.7.0 screen-lines route all verified on-device. Host: flutter analyze clean, full flutter test, dsh_client (2102 pass), dsh_remote (670 pass), runtime node tests 2525 pass / 0 fail (node 24.22.1, ext4), l10n and guide checks pass.
+
+## 未发布 · Unreleased
+
+### 中文
+
+- **修复：AVF 引擎下自定义模型等配置重启后丢失。** AVF 虚拟机把引擎数据放在内存盘里，之前只有在 App 内优雅停止引擎时才会把数据快照到手机存储；划掉后台被系统杀、强制停止或虚拟机意外退出都不保存，重启后自定义模型渠道、设置改动就没了。现在引擎运行期间每 15 秒自动快照一次（内容没变不重写），非优雅退出后重启也能恢复。刚改完配置立刻强杀 App 仍可能丢最后 15 秒内的改动。已在两台真机（Raspberry Pi 5 / Android 17、一台 Android 16 平板）上复现旧版丢失，并验证修复后「添加模型 → 强制停止 → 重启」配置完整恢复；其中 Android 16 平板还会从外部主动杀掉虚拟机，周期快照同样覆盖这种情况。
+
+### English
+
+- **Fix: custom model providers and other settings lost after a restart on the AVF engine.** The AVF virtual machine keeps engine data on a memory disk, and previously it was only snapshotted to phone storage when the engine was stopped gracefully from inside the app; a system kill after swiping the app away, a force-stop or an unexpected VM exit saved nothing, so custom model providers and settings changes were gone after a restart. The app now snapshots automatically every 15 seconds while the engine runs (unchanged content is not rewritten), so an ungraceful exit no longer loses your configuration. Force-stopping the app within 15 seconds of a change can still lose that last change. Reproduced the loss on the old build and verified the full add-provider → force-stop → relaunch → provider-restored loop on two real devices (a Raspberry Pi 5 on Android 17 and an Android 16 tablet); the tablet also kills the VM from outside on its own, which the periodic snapshots cover as well.
 ## 1.8.1 · 2026-12-10
 
 ### 中文

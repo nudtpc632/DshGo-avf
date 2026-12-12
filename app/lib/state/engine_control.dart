@@ -81,6 +81,11 @@ abstract final class EngineControl {
     }
   }
 
+  /// Stops and waits for the native teardown to finish (phase leaves busy).
+  /// A backend switch must not write prefs or start the next backend while the
+  /// previous one is still releasing its vsock listeners.
+  static Future<bool> stopAndWait(ProviderContainer container) => _stopAndWait(container);
+
   /// Whether the launch-time auto start should run. After two failures in a row with
   /// automatic safe mode turned off, the failure card waits for the user instead.
   /// Rootfs maintenance mode also holds launch-time auto start until turned off.

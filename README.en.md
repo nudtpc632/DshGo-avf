@@ -2,6 +2,66 @@
   <a href="README.md">简体中文</a> · <b>English</b>
 </p>
 
+> ## 📱 DSHGO-AVF (this repository's release)
+>
+> **Naming boundary**: **DSH Go** is the upstream project's and app's original name ([upstream repository](https://github.com/ccch1mneyyy/dsh-Go)); **DSHGO-AVF** is this repository and its AVF release line, based on upstream DSH Go. After installation, the app still displays the name and branding "DSH Go".
+>
+> DSHGO-AVF provides an Android Virtualization Framework (AVF) backend, isolated from the phone OS. The noproot build uses AVF only; the standard build offers both AVF and a PRoot-compatible launch. The version, downloads, and AVF instructions in this section apply only to DSHGO-AVF, not to upstream DSH Go.
+>
+> ### 🧭 Three release lines — which one to pick
+>
+> | Line | Current version | Backend | Guest memory | Who it's for |
+> |---|---|---|---|---|
+> | **Mainline** (recommended, Latest) | [v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1) | AVF, kernel from the device virt APEX (microdroid) | **3G** + 2G workspace | Most devices: newest features, most memory; in-app update checks follow this line |
+> | **xkernel variant** (prerelease) | [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) | AVF, kernel **bundled in the APK** (X-Kernel) | **2G** + 1.5G workspace | Compatibility choice when the device APEX lacks a usable guest kernel; same features as mainline, less memory; updates are manual downloads |
+> | **Standard** (legacy, no longer updated) | [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4) | **PRoot ↔ AVF switchable** | phone storage (PRoot) / 2G (AVF) | Devices needing the PRoot-compatible launch; features frozen at 1.6.1, no new upstream syncs |
+>
+> All three lines share **one fixed release key** (since v1.7.0-avf.6): install over each other to switch, data kept. Upgrading from avf.4/avf.5 or an upstream build needs one uninstall first. Mainline and the xkernel variant are functionally identical (same engine, same patch chain); they differ only in kernel source and guest memory.
+>
+> **Latest DSHGO-AVF release: [v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1)** (upstream v1.8.1 sync: Companion Porch, 3D Whale Island, SAF directory sharing, major performance work; AVF 2 vCPUs 3GB + 2GB workspace, DSH engine 0.2.2-rc.1)
+>
+> | Download | Description |
+> |---|---|
+> | [dsh-go-1.8.1-avf.1-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1/dsh-go-1.8.1-avf.1-arm64-noproot.apk) | **Recommended**: AVF-only, no PRoot, ~945 MB |
+> | [dsh-go-1.8.1-avf.1-xkernel-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1-xkernel/dsh-go-1.8.1-avf.1-xkernel-arm64-noproot.apk) | Optional variant (prerelease): bundled X-Kernel, no device APEX kernel needed; guest memory 2G (mainline 3G), ~954 MB. See [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) |
+>
+> This release ships only the noproot (AVF-only) APK; for the standard build with the PRoot compatible launch use [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4). ⚠️ From v1.7.0-avf.6 a fixed release key is used, different from avf.4/avf.5: **uninstall first**. avf.6 and later formal releases share this key and install in place with in-app updates.
+>
+> **AVF prerequisites**: the device must support system VMs (`/apex/com.android.virt`), and after every install grant the permissions:
+> ```
+> adb shell pm grant io.github.ccch1mneyyy.dsh_app android.permission.MANAGE_VIRTUAL_MACHINE
+> adb shell pm grant io.github.ccch1mneyyy.dsh_app android.permission.USE_CUSTOM_VIRTUAL_MACHINE
+> ```
+> The noproot build uses AVF automatically once granted. The standard build also needs the "Virtual machine backend (AVF)" switch under Settings › Diagnostics › Developer options (stop the engine first).
+>
+> ⚠️ v1.4.1-avf.1 / v1.4.0-avf.1 had cold-start "installation incomplete" and permanent error-page defects ([issue #3](https://github.com/nudtpc632/DshGo-avf/issues/3)); their assets were removed. Use the latest release; fixed older lines: [v1.4.1-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.1-avf.2) / [v1.4.0-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.0-avf.2).
+>
+> 🔀 From v1.6.1-avf.2, the standard build switches PRoot ↔ AVF anytime under Settings › Local engine › Run mode, with an optional one-way copy of engine data (source kept).
+>
+> 🛠 v1.6.1-avf.3 fixes two defects that made the phone-control self-check always report "system denied the operation" under root-mode Shizuku ([issue #24](https://github.com/nudtpc632/DshGo-avf/issues/24)); the input probe now passes on-device.
+>
+> 📦 v1.6.1-avf.4 enlarges the workspace: AVF guest memory 512MB→2GB, `/root/workspace` gets a writable 1.5GB tmpfs (session-scoped, cleared on restart); the PRoot workspace follows phone storage (hundreds of GB).
+>
+> 🆕 v1.7.0-avf.1 syncs upstream v1.7.0: phone-control fast lane and scripted skill replay, background/lock-screen voice calls, the redesigned companion room, in-place message version switching, inline image-read and rich file previews, and the expanded Theme Studio; the AVF guest image was rebuilt with the 1.7.0 patch chain.
+>
+> 🛠 v1.7.0-avf.2 fixes the AVF build's Terminal page always reporting "couldn't start the terminal" ([issue #31](https://github.com/nudtpc632/DshGo-avf/issues/31)): the guest now mounts devpts/ptmx; terminals verified on-device.
+>
+> ⚡ v1.7.0-avf.3 gives the AVF guest **2 vCPUs and 2GB** ([issue #33](https://github.com/nudtpc632/DshGo-avf/issues/33)) and enlarges the read-only root's headroom (df 90%→74%, no more false disk-pressure reports).
+>
+> 📦 v1.7.0-avf.4 grows the workspace **1.5G→2G** with guest memory **2G→3G** ([issue #35](https://github.com/nudtpc632/DshGo-avf/issues/35)); the workspace stays session-scoped (cleared on restart) while providers and conversations persist.
+>
+> 🛠 v1.7.0-avf.5 / v1.7.0-avf.6 fix the AVF engine stop/restart crash ([issue #37](https://github.com/nudtpc632/DshGo-avf/issues/37)): avf.4 shipped a stale `libvsock_client.so` missing `shutdownNative`. avf.6 is the formal full-build-chain release: the vsock JNI is rebuilt on every build and APK symbols are gated ([PR #38](https://github.com/nudtpc632/DshGo-avf/pull/38)), with a fixed release key.
+>
+> 🆕 v1.8.1-avf.1: the noproot build goes straight to AVF on first run, no PRoot/AVF backend question ([issue #42](https://github.com/nudtpc632/DshGo-avf/issues/42)); same key as avf.6, installs in place with data kept.
+>
+> 🔔 From v1.5.0-avf.1, in-app update checks read this repository's releases only and can upgrade in place ([issue #5](https://github.com/nudtpc632/DshGo-avf/issues/5)); upgrading from 1.4.x or an upstream build needs one manual install (different signature: uninstall first).
+>
+<hr>
+
+<h2>Upstream DSH Go overview (not DSHGO-AVF release information)</h2>
+
+<p>The following content is retained from the upstream DSH Go README for its project overview and general feature documentation. "DSH Go" here refers to the upstream project/app name; upstream Releases, source, community, and issue links below belong to that project, not to DSHGO-AVF. Use the section above for DSHGO-AVF versions and downloads.</p>
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-en-dark.webp">
@@ -42,12 +102,12 @@
 <br>
 
 <a id="download"></a>
-<h3 align="center">Download DSH Go</h3>
+<h3 align="center">Download DSHGO-AVF</h3>
 
-<p align="center">Get the latest APK from GitHub Releases or the download page at go.chimneys.ai. Most phones need the arm64 package.</p>
+<p align="center">Download the DSHGO-AVF build maintained by this repository (currently v1.8.1-avf.1, arm64 noproot; the installed app still displays the name DSH Go). For the PRoot compatible launch use the v1.6.1-avf.4 standard build.</p>
 
 <p align="center">
-  <a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="Download from GitHub Releases" src="https://img.shields.io/badge/GitHub%20Releases-Download%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://go.chimneys.ai/download"><img alt="Download from go.chimneys.ai" src="https://img.shields.io/badge/go.chimneys.ai-Download%20page-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
+  <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="Download AVF edition from GitHub Releases" src="https://img.shields.io/badge/GitHub%20Releases-Download%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="Upstream original download" src="https://img.shields.io/badge/Upstream%20original-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
 </p>
 
 <p align="center">
@@ -186,7 +246,7 @@ Capabilities depend on the host and connection. DSHarness Remote currently accep
 
 Installation requires Android 8.0 (API 26) or later. The **arm64** package on the Releases page is for typical 64-bit Android phones; the x64 package for x86_64 devices and emulators is under “Other builds” at the end of the release notes. This repository has no 32-bit ARM build.
 
-1. Download the APK for your device architecture from [GitHub Releases](https://github.com/ccch1mneyyy/dsh-go/releases/latest) or the [download page](https://go.chimneys.ai/download), and follow Android's prompt to allow that installation source.
+1. Download the arm64 APK from [this repository's GitHub Releases](https://github.com/nudtpc632/DshGo-avf/releases/latest) (noproot build recommended), and follow Android's prompt to allow that installation source. AVF requires a device with system VM support; after every install, grant the VM permissions with the `pm grant` commands in the banner at the top.
 2. On first launch, choose an on-device runtime or a remote host.
 3. Configure a model and its credentials for the selected host, then start a conversation. Some remote providers must be configured on the host itself.
 

@@ -1,5 +1,5 @@
 import '../l10n/l10n.dart';
-import '../update/update_config.dart' show updateMirrorOrigin, updateRepo;
+import '../update/update_config.dart' show updateMirrorOrigin, updateReleaseRepo;
 
 /// Build-time app metadata.
 ///
@@ -30,8 +30,10 @@ abstract final class AppInfo {
   /// The line under the brand mark (welcome page, 关于 dsh-go).
   static String get slogan => appL10n.appSlogan;
 
-  /// The only official download channels for DSH Go.
-  static const officialRepo = updateRepo;
+  /// The only official download channels for this build. DSHGO-AVF ships from
+  /// its own repository (#5), so the anti-tampering notice must name the fork,
+  /// not upstream.
+  static const officialRepo = updateReleaseRepo;
   static const officialRepoHost = 'github.com/$officialRepo';
   static const officialRepoUrl = 'https://github.com/$officialRepo';
   static const officialWebsiteHost = 'go.chimneys.ai';

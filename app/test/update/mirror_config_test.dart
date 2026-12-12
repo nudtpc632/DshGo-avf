@@ -12,10 +12,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-const _api = 'https://api.github.com/repos/ccch1mneyyy/dsh-go/releases/latest';
+const _api = 'https://api.github.com/repos/nudtpc632/DshGo-avf/releases/latest';
+const _gitee = 'https://gitee.com/api/v5/repos/openkylin/dsh-go-avf/releases/latest';
 const _apk = 'dsh-go-0.9.0-arm64.apk';
-const _githubApk = 'https://github.com/ccch1mneyyy/dsh-go/releases/download/v0.9.0/$_apk';
-const _manifest = 'https://github.com/ccch1mneyyy/dsh-go/releases/latest/download/update.json';
+const _githubApk = 'https://github.com/nudtpc632/DshGo-avf/releases/download/v0.9.0/$_apk';
+const _manifest = 'https://github.com/nudtpc632/DshGo-avf/releases/latest/download/update.json';
 const _dlFeed = 'https://dl.chimneys.ai/update.json';
 const _dlApk = 'https://dl.chimneys.ai/download/0.9.0/$_apk';
 const _mirror = 'https://dl.example.com';
@@ -31,7 +32,7 @@ void main() {
       expect(sources.feed.toString(), _dlFeed);
       expect(sources.mirrors.map((m) => m.id), ['dshgo', 'github', 'ghfast', 'gh-proxy']);
       final endpoints = sources.metadataEndpoints();
-      expect(endpoints.map((e) => e.id), ['feed', 'manifest:github', 'api', 'manifest:ghfast', 'manifest:gh-proxy']);
+      expect(endpoints.map((e) => e.id), ['feed', 'manifest:github', 'api', 'gitee', 'manifest:ghfast', 'manifest:gh-proxy']);
       expect(endpoints.map((e) => e.url.toString()).take(3), [_dlFeed, _manifest, _api]);
       expect(endpoints.every((e) => e.headers.isEmpty), isTrue);
       final urls = sources.downloadUrls([Uri.parse(_githubApk)]);
@@ -46,12 +47,14 @@ void main() {
       expect([for (final e in endpoints) e.url.host], isNot(contains('go.chimneys.ai')));
     });
 
-    test('the shipped configuration (no token in tests) is the same', () {
+    test('the shipped configuration (no token in tests): GitHub only, no upstream mirror', () {
       final shipped = defaultUpdateSources();
       expect(shipped.channel, isNull);
-      expect(shipped.feed.toString(), _dlFeed);
-      expect(shipped.metadataEndpoints().map((e) => e.id), sources.metadataEndpoints().map((e) => e.id));
-      expect(shipped.mirrors.map((m) => m.id), sources.mirrors.map((m) => m.id));
+      // The AVF fork ships no copy on the upstream mirror (issue #5): the
+      // GitHub release is the only source, accelerators last.
+      expect(shipped.feed, isNull);
+      expect(shipped.mirrors.map((m) => m.id), ['github', 'ghfast', 'gh-proxy']);
+      expect(shipped.metadataEndpoints().map((e) => e.id).first, 'manifest:github');
     });
 
     test('preference cannot move an accelerator ahead of official sources', () {
@@ -61,6 +64,7 @@ void main() {
         'feed',
         'manifest:github',
         'api',
+        'gitee',
         'manifest:gh-proxy',
         'manifest:ghfast',
       ]);
@@ -98,11 +102,11 @@ void main() {
       });
       result = await UpdateChecker(http: http, sources: sources).check();
       expect((result as CheckFound).endpoint.id, 'manifest:gh-proxy');
-      expect(http.urls, [_dlFeed, _manifest, _api, 'https://ghfast.top/$_manifest', 'https://gh-proxy.com/$_manifest']);
+      expect(http.urls, [_dlFeed, _manifest, _api, _gitee, 'https://ghfast.top/$_manifest', 'https://gh-proxy.com/$_manifest']);
 
       http = FakeHttp({_api: (_, _) => textResponse(fixture('github_release.json'))});
       result = await UpdateChecker(http: http, sources: sources).check();
-      expect(http.urls, [_dlFeed, _manifest, _api]);
+      expect(http.urls, [_dlFeed, _manifest, _api, _gitee]);
       expect((result as CheckFound).endpoint.id, 'api');
     });
   });
@@ -155,7 +159,7 @@ void main() {
       });
       final http = FakeHttp({_mirrorFeed: (_, _) => textResponse(manifest)});
       final result = await UpdateChecker(http: http, sources: sources).check();
-      expect(http.urls, [_mirrorFeed, _manifest, _api]);
+      expect(http.urls, [_mirrorFeed, _manifest, _api, _gitee]);
       final found = result as CheckFound;
       expect(found.endpoint.id, 'feed');
       expect(found.release.apks[ApkFlavor.arm64]!.url.toString(), _mirrorApk);
@@ -211,6 +215,7 @@ void main() {
       expect(sources.metadataEndpoints().map((e) => e.id), [
         'manifest:github',
         'api',
+        'gitee',
         'manifest:ghfast',
         'manifest:gh-proxy',
       ]);

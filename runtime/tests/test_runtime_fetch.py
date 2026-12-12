@@ -51,8 +51,9 @@ sys.exit(status)
         return hashlib.sha256(body.encode()).hexdigest()
 
     def run_shell(self, entry, extra_env=None):
-        source, marker, suffix = SCRIPT.read_text().rpartition('\nmain "$@"')
-        self.assertTrue(marker and not suffix.strip(), "only omit the final build entrypoint")
+        source, marker, suffix = SCRIPT.read_text().rpartition('\nif [[ "${BASH_SOURCE[0]}" == "$0" ]]; then')
+        self.assertTrue(marker and suffix.split() == ["main", '"$@"', "fi"],
+                        "only omit the final build entrypoint")
         harness = self.root / "exercise.sh"
         harness.write_text(source + '\nCACHE="$FETCH_TEST_ROOT/cache"\n'
                            'LOCKS="$FETCH_TEST_ROOT/locks"\n' + entry + '\n')

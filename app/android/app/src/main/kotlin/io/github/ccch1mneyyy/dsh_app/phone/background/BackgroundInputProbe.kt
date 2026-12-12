@@ -94,7 +94,9 @@ internal class BackgroundInputProbe(private val context: Context, private val di
                 pending.send(context, 0, null, null, null, null, options.toBundle())
             } catch (e: PendingIntent.CanceledException) { session.rejected(); probe.fail(e) }
             catch (e: SecurityException) { session.rejected(); probe.fail(e) }
-            finally { pending.cancel() }
+            // A root-mode Shizuku server (uid 0) may not cancel an app-owned PendingIntent;
+            // FLAG_ONE_SHOT already consumed it. A failed cancel must not fail the probe.
+            finally { runCatching { pending.cancel() } }
             probe.verify(now = SystemClock::uptimeMillis, send = { target, time ->
                 if (session.isSealed || !display.isValid) throw probe.failure("inputWindowNotReady")
                 send(target, time)

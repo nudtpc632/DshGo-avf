@@ -20,6 +20,9 @@ import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillStore
 import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillValidation
 import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillProblem
 import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillRoute
+import io.github.ccch1mneyyy.dsh_app.runtime.avf.AvfImage
+import io.github.ccch1mneyyy.dsh_app.runtime.avf.AvfProcess
+import io.github.ccch1mneyyy.dsh_app.runtime.avf.AvfVm
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
@@ -74,7 +77,24 @@ class RuntimeController private constructor(private val app: Context) : DshProce
 
     val manifest: RuntimeManifest by lazy { RuntimeManifest.load(app) }
     private val installer by lazy { RuntimeInstaller(app, manifest, ::note) }
+    private val avfImage by lazy { AvfImage(app) }
+    /** The VM image bundled in this APK flavor (assets/runtime-avf/), null when not bundled. */
+    private val avfBundledVersion: String? by lazy {
+        try {
+            JSONObject(app.assets.open("${AvfImage.ASSET_DIR}/vm-manifest.json").bufferedReader().use { it.readText() })
+                .getString("runtimeVersion")
+        } catch (_: Exception) {
+            null
+        }
+    }
+    /** This APK bundles the VM image but no PRoot rootfs archive (assets/runtime/manifest.json has no rootfs).
+     * Declared before init: init reads it through avfEngine(), and a Kotlin lazy
+     * declared after the init block is still null when init runs (NPE on getValue). */
+    private val avfOnly: Boolean by lazy {
+        avfBundledVersion != null && manifest.archives.isEmpty()
+    }
     @Volatile private var process: DshProcess? = null
+    @Volatile private var avfProcess: AvfProcess? = null
     @Volatile private var lastLaunch: LaunchDiagnostics? = null
     /** The start in progress is turning PRoot's fake hard links into real files (see [L2sMigration]). */
     @Volatile private var tidyingFiles = false
@@ -133,8 +153,16 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     val safeRun: Boolean get() = runSafe
 
     init {
+        // An AVF-only build has no compatible launch to fall back to; a failed
+        // flag latched by an older build would block every start. Clear it once.
+        if (avfOnly && prefs.contains(K_AVF_FAILED)) prefs.edit().remove(K_AVF_FAILED).apply()
         phase = try {
-            if (installer.isCurrent()) Phase.INSTALLED else Phase.NOT_INSTALLED
+            // "Installed" means the SELECTED backend is ready, matching status()'s
+            // installedVersion. With AVF requested, a leftover PRoot rootfs does
+            // not count: the VM image must be present, else setup installs it.
+            val ready = if (avfEngine().requested) avfImage.installedVersion() == avfBundledVersion
+                else installer.isCurrent() || avfImage.installedVersion() != null
+            if (ready) Phase.INSTALLED else Phase.NOT_INSTALLED
         } catch (e: Exception) {
             error = "manifest: ${e.message}"
             Phase.ERROR
@@ -167,10 +195,25 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     fun status(): Map<String, Any?> {
         val direct = directEngine()
         val tawc = tawcEngine()
+        val avf = avfEngine()
         return mapOf(
             "abi" to (runCatching { manifest.abi }.getOrNull() ?: Build.SUPPORTED_ABIS.firstOrNull()),
-            "bundledVersion" to runCatching { manifest.runtimeVersion }.getOrNull(),
-            "installedVersion" to runCatching { installer.installedVersion() }.getOrNull(),
+            // The version this APK would install for the selected backend: the AVF
+            // image when AVF is the chosen launch, else the PRoot rootfs manifest.
+            // Keeps installedVersion == bundledVersion meaningful for the AVF path.
+            "bundledVersion" to (if (avf.requested) avfBundledVersion
+                else runCatching { manifest.runtimeVersion }.getOrNull()),
+            // The version actually installed and usable for the SELECTED backend.
+            // Both sides of installedVersion == bundledVersion must describe the same
+            // backend: when AVF is requested, report the AVF image version, not a
+            // leftover PRoot rootfs version. Otherwise switching PRoot -> AVF on a
+            // phone that already has a rootfs reports installedVersion != bundled
+            // forever, and a transient start error during the AVF install is shown
+            // as a false "couldn't extract" setup failure (the rootfs is fine; the
+            // VM image is what is installing).
+            "installedVersion" to (if (avf.requested) runCatching { avfImage.installedVersion() }.getOrNull()
+                else runCatching { installer.installedVersion() }.getOrNull()
+                    ?: runCatching { avfImage.installedVersion() }.getOrNull()),
             "dshVersion" to runCatching { manifest.dshVersion }.getOrNull(),
             "nodeVersion" to runCatching { manifest.nodeVersion }.getOrNull(),
             "phase" to phase.wire,
@@ -200,9 +243,16 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             "tawcEngineEnabled" to tawc.enabled,
             "tawcEngineAvailable" to tawc.available,
             "tawcEngineActive" to (process?.executionMode == "tawcroot"),
+            "avfEngineEnabled" to avf.enabled,
+            "avfEngineAvailable" to avf.available,
+            "avfEngineActive" to (avfProcess != null),
+            "avfEngineFailed" to avf.failed,
+            // AVF-only build (VM image bundled, no PRoot rootfs archive): the UI
+            // must not offer a PRoot/AVF choice — there is nothing to switch to.
+            "avfOnly" to avfOnly,
             "tawcRecoveryAvailable" to (failure?.prootCompatibilityFailure == true && !currentModeSafe() &&
                 tawc.saved != true && tawc.available),
-            "currentExecutionMode" to process?.executionMode,
+            "currentExecutionMode" to (process?.executionMode ?: if (avfProcess != null) "avf" else null),
             "launchSelectedMode" to lastLaunch?.selectedMode,
             "launchSpawned" to (lastLaunch?.spawned == true),
             "launchFailureReason" to lastLaunch?.failureReason,
@@ -231,6 +281,18 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     private fun tawcEngineUnavailable(): String? =
         TawcrootLaunch.unavailable(app.applicationInfo.nativeLibraryDir, android.os.Build.VERSION.SDK_INT)
 
+    private fun avfEngine() = DirectLaunch.Preference(
+        // An AVF-only build (VM image bundled, no PRoot rootfs archive) has no
+        // other launch to fall back to: AVF is the engine, on without a choice.
+        saved = if (avfOnly) true else prefs.getBoolean(K_AVF_ENGINE, false),
+        available = avfEngineAvailable(),
+        failedRuntime = prefs.getString(K_AVF_FAILED, null),
+        runtime = avfBundledVersion,
+    )
+
+    /** The VM tool + guest kernel on the device, the MANAGE_VIRTUAL_MACHINE grant, and a bundled image. */
+    private fun avfEngineAvailable(): Boolean = avfBundledVersion != null && AvfVm.supported(app)
+
     private fun directEngineAvailable(): Boolean = runCatching {
         manifest.raw.optJSONObject("directEngine")?.optInt("schema") == 2
     }.getOrDefault(false)
@@ -240,10 +302,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
      * Any explicit choice also forgets an earlier failed Direct launch, so turning it on tries again.
      */
     @Synchronized fun setDirectEngine(enabled: Boolean) {
-        check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }
+        check(process == null && avfProcess == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }
         check(!enabled || directEngineAvailable()) { "this bundled runtime does not support direct launch" }
         val edit = prefs.edit().putBoolean(K_DIRECT_ENGINE, enabled).remove(K_DIRECT_FAILED)
-        if (enabled) edit.putBoolean(K_TAWC_ENGINE, false)
+        if (enabled) edit.putBoolean(K_TAWC_ENGINE, false).putBoolean(K_AVF_ENGINE, false)
         edit.apply()
         emitStatus()
     }
@@ -253,12 +315,52 @@ class RuntimeController private constructor(private val app: Context) : DshProce
      * of the two is on at a time. Turning it on forgets an earlier failed tawcroot start.
      */
     @Synchronized fun setTawcEngine(enabled: Boolean) {
-        check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }
+        check(process == null && avfProcess == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }
         check(!enabled || tawcEngineUnavailable() == null) { "this build does not include tawcroot" }
         val edit = prefs.edit().putBoolean(K_TAWC_ENGINE, enabled).remove(K_TAWC_FAILED)
-        if (enabled) edit.putBoolean(K_DIRECT_ENGINE, false)
+        if (enabled) edit.putBoolean(K_DIRECT_ENGINE, false).putBoolean(K_AVF_ENGINE, false)
         edit.apply()
         emitStatus()
+    }
+
+    /**
+     * The opt-in AVF (virtual machine) backend, off by default; same rules as [setDirectEngine].
+     * At most one launch method is on. Turning it on forgets an earlier failed AVF start.
+     *
+     * [migrate] copies DSH_HOME one way from the backend being left to the one
+     * being entered (the homes are separate; without the copy a switch looks
+     * like losing every provider and conversation). The source is kept intact.
+     */
+    @Synchronized fun setAvfEngine(enabled: Boolean, migrate: Boolean = false) {
+        check(process == null && avfProcess == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }
+        check(!enabled || avfEngineAvailable()) { "this device or build does not support the AVF backend" }
+        if (migrate && enabled != avfEngine().enabled) migrateHome(toAvf = enabled)
+        val edit = prefs.edit().putBoolean(K_AVF_ENGINE, enabled).remove(K_AVF_FAILED)
+        if (enabled) edit.putBoolean(K_DIRECT_ENGINE, false).putBoolean(K_TAWC_ENGINE, false)
+        edit.apply()
+        emitStatus()
+    }
+
+    /**
+     * One-way DSH_HOME copy on a backend switch. PRoot → AVF writes the prefs
+     * snapshot the next AVF start restores; AVF → PRoot writes the snapshot's
+     * files into the rootfs home. Failures abort the switch (the caller keeps
+     * the old backend) rather than stranding the user with an empty home.
+     */
+    private fun migrateHome(toAvf: Boolean) {
+        if (toAvf) {
+            val files = HomeMigration.exportProot(installer.rootfs, PhoneStorage.hostRoot())
+            if (files.isEmpty()) return
+            val json = HomeMigration.snapshotJson(files)
+            prefs.edit().putString("avf_dsh_home_state", json).commit()
+            log("[dsh-app] migrated ${files.size} DSH_HOME file(s) PRoot -> AVF", "system")
+        } else {
+            val files = HomeMigration.avfSnapshot(prefs.getString("avf_dsh_home_state", null))
+            if (files.isEmpty()) return
+            check(installer.rootfs.isDirectory) { "PRoot runtime not installed" }
+            val n = HomeMigration.importToProot(installer.rootfs, files)
+            log("[dsh-app] migrated $n DSH_HOME file(s) AVF -> PRoot", "system")
+        }
     }
 
     /** Selects a separate workspace index for the next launch; never opens either index here. */
@@ -353,7 +455,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
 
     /** While a process is up: its mode; otherwise the mode the next start will use. */
     private fun currentModeSafe(): Boolean {
-        val active = process != null || phase == Phase.STARTING || phase == Phase.RUNNING || phase == Phase.STOPPING
+        val active = process != null || avfProcess != null || phase == Phase.STARTING || phase == Phase.RUNNING || phase == Phase.STOPPING
         return if (active) runSafe else safeState == SafeState.ON
     }
 
@@ -361,12 +463,14 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     @Synchronized fun install(dropKept: Boolean = false, onDone: (Throwable?) -> Unit) {
         if (safShare.state.runtimeBlocked) return onDone(RootMaintenanceActiveException())
         if (phase == Phase.INSTALLING) return onDone(null)
+        // The AVF backend installs its own VM image; the PRoot rootfs is not needed for it.
+        if (avfEngine().requested) return installAvf(onDone)
         val current = runCatching { installer.isCurrent() }.getOrElse { return onDone(it) }
         if (current && phase != Phase.ERROR && !resetting) {
             if (phase == Phase.NOT_INSTALLED) setPhase(Phase.INSTALLED)
             return onDone(null)
         }
-        if (process != null || resetting || phase in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING)) {
+        if (process != null || avfProcess != null || resetting || phase in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING)) {
             return onDone(RuntimeUpgradeBlocked("running"))
         }
         setPhase(Phase.INSTALLING)
@@ -387,6 +491,41 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 log("[dsh-app] runtime ready in ${(System.currentTimeMillis() - started) / 1000}s", "system")
                 error = null
                 // A new runtime may well fix what failed before.
+                strikes = 0
+                failure = null
+                prefs.edit().putInt(K_STRIKES, 0).remove(K_FAILURE).apply()
+                setPhase(Phase.INSTALLED)
+                main.post { onDone(null) }
+            } catch (e: Throwable) {
+                error = "install failed: ${e.message}"
+                log("[dsh-app] ${error}", "system")
+                setPhase(Phase.ERROR)
+                main.post { onDone(e) }
+            }
+        }
+    }
+
+    /** Copies the bundled VM image into app storage (see [AvfImage.install]); same failure surface as [install]. */
+    private fun installAvf(onDone: (Throwable?) -> Unit) {
+        val bundled = avfBundledVersion
+        if (bundled == null) return onDone(RuntimeUpgradeBlocked("manifest"))
+        if (avfImage.installedVersion() == bundled && phase != Phase.ERROR && !resetting) {
+            if (phase == Phase.NOT_INSTALLED) setPhase(Phase.INSTALLED)
+            return onDone(null)
+        }
+        if (process != null || avfProcess != null || resetting || phase in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING)) {
+            return onDone(RuntimeUpgradeBlocked("running"))
+        }
+        setPhase(Phase.INSTALLING)
+        worker.execute {
+            try {
+                log("[dsh-app] installing AVF image $bundled", "system")
+                val started = System.currentTimeMillis()
+                avfImage.install { done, total ->
+                    emit(mapOf("type" to "progress", "step" to "extract", "done" to done, "total" to total))
+                }
+                log("[dsh-app] AVF image ready in ${(System.currentTimeMillis() - started) / 1000}s", "system")
+                error = null
                 strikes = 0
                 failure = null
                 prefs.edit().putInt(K_STRIKES, 0).remove(K_FAILURE).apply()
@@ -470,7 +609,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
      * not installed or the write failed.
      */
     @Synchronized fun publishDiagnostics(markdown: String, manual: Boolean = false, collectedAt: Any? = null, sections: Any? = null): Map<String, Any?>? = try {
-        if (safShare.state.runtimeBlocked || !installer.isCurrent()) null
+        // The AVF guest has no host-side rootfs to write into yet (vsock channel is a later stage).
+        if (safShare.state.runtimeBlocked || avfProcess != null || !installer.isCurrent()) null
         else {
             val file = GuestSetup.writeDiagnostics(installer.rootfs, markdown, safe = currentModeSafe(), manual = manual)
             diagnosticsTool.published(collectedAt, sections, manual)
@@ -666,11 +806,23 @@ class RuntimeController private constructor(private val app: Context) : DshProce
 
     @Synchronized internal fun startProcess(): Boolean {
         if (safShare.state.runtimeBlocked) return false
-        if (process != null || phase == Phase.INSTALLING || phase == Phase.STOPPING) return true
+        if (process != null || avfProcess != null || phase == Phase.INSTALLING || phase == Phase.STOPPING) return true
         serviceRecovery.beginRun()
         lastLaunch = null
+        val avf = avfEngine()
+        // Safe mode is a PRoot profile repair; the VM has no plugin profile to rebuild.
+        val useAvf = avf.requested && !avf.failed && safeState != SafeState.ON
         val problem = try {
-            if (installer.isCurrent()) null else "runtime not installed"
+            when {
+                // An AVF-only build always starts AVF: a failed flag latched by an
+                // older build must not divert it to a PRoot runtime that is not bundled.
+                avfOnly && avfImage.installedVersion() == avfBundledVersion -> null
+                avfOnly -> "AVF image not installed"
+                useAvf && avfImage.installedVersion() == avfBundledVersion -> null
+                useAvf -> "AVF image not installed"
+                installer.isCurrent() -> null
+                else -> "runtime not installed"
+            }
         } catch (e: Exception) {
             "runtime check failed: ${e.message}"
         }
@@ -691,6 +843,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         synchronized(runTail) { runTail.clear() }
         setPhase(Phase.STARTING)
         timeline.requested()
+        if (useAvf || avfOnly) {
+            startAvfProcess(gen)
+            return true
+        }
         worker.execute {
             var launched: DshProcess? = null
             var siwcStore: SiwcStoreBridge? = null
@@ -832,6 +988,146 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         return true
     }
 
+    /**
+     * The AVF launch: [AvfProcess] owns the VM and reports ready/exit on its own threads.
+     * The guest has no PRoot rootfs to write overlays into; phone control reaches it over
+     * vsock in a later stage, so this launch runs without phone tools for now.
+     */
+    private fun startAvfProcess(gen: Int) {
+        val diagnostics = LaunchDiagnostics().also {
+            it.selected("avf", null)
+            lastLaunch = it
+        }
+        val p = AvfProcess(app, prefs) { line -> onLog(line, "system", line) }
+        p.setListeners(
+            ready = { source, url, tok -> onAvfReady(source, gen, url, tok) },
+            exit = { source, code -> onAvfExit(source, gen, code) },
+        )
+        // The guest image bakes the phone relay/overlay; only bridge.json is per-launch.
+        PhoneControl.get(app).prepareAvfLaunch { log(it, "system") }?.let { config ->
+            val b64 = android.util.Base64.encodeToString(config.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+            p.extraRestoreFiles = mapOf("@phone/bridge.json" to b64)
+        }
+        avfProcess = p
+        try {
+            p.start()
+            diagnostics.spawned()
+            timeline.spawned()
+        } catch (e: Throwable) {
+            diagnostics.failed("startFailed")
+            avfProcess = null
+            publishStartupFailure(e.message ?: e.javaClass.simpleName, ownerReleased = true)
+            log("[dsh-app] $error", "system")
+            if (!resetting) DshService.stopSelfIfRunning(app, gen, serviceRecovery.runStopOwner)
+        }
+    }
+
+    private fun onAvfReady(source: AvfProcess, gen: Int, url: String, tok: String) {
+        main.post {
+            synchronized(this) {
+                if (source !== avfProcess || gen != runGen || phase == Phase.STOPPING ||
+                    stopGen >= runGen || resetting || source.startupError != null) return@synchronized
+                DshService.cancelStoppedAlert(app)
+                baseUrl = url
+                token = tok
+                readyAt = SystemClock.elapsedRealtime()
+                if (failure != null) {
+                    failure = null
+                    prefs.edit().remove(K_FAILURE).apply()
+                }
+                // The VM has no plugin profile on the host disk; healthy just clears strikes.
+                bootProfile = null
+                healthyAt = System.currentTimeMillis() + SafePolicy.HEALTHY_MS
+                log("[dsh-app] DSH is listening at $url (AVF)", "system")
+                timeline.ready()?.let { log(it, "system") }
+                setPhase(Phase.RUNNING)
+                PhoneControl.get(app).onEngineReady()
+                main.postDelayed({
+                    synchronized(this) {
+                        if (gen == runGen && phase == Phase.RUNNING && avfProcess != null) onHealthy()
+                    }
+                }, SafePolicy.HEALTHY_MS)
+            }
+        }
+    }
+
+    private fun onAvfExit(source: AvfProcess, gen: Int, code: Int) {
+        main.post {
+            synchronized(this) {
+                if (source !== avfProcess || gen != runGen) return@synchronized
+                try {
+                    val startupError = source.startupError
+                    val expected = stopGen >= runGen
+                    lastLaunch?.failed(if (startupError != null) "startFailed" else "exit:$code")
+                    avfProcess = null
+                    PhoneControl.get(app).onEngineStopped()
+                    baseUrl = null
+                    token = null
+                    healthyAt = null
+                    log("[dsh-app] AVF VM exited with code $code", "system")
+                    if (readyAt == null && !expected && !resetting) {
+                        // The VM never got DSH up (boot, restore, ready deadline or HTTP check).
+                        // With a PRoot runtime bundled: PRoot from now on with this image, no
+                        // failure card, no strike (same contract as tawcroot); turning AVF on
+                        // again retries. An AVF-only build has nothing to fall back to: show
+                        // the start failure instead of restarting into a missing runtime.
+                        if (avfOnly) {
+                            // No fallback exists: never latch K_AVF_FAILED (it would turn
+                            // every later start into "runtime not installed"). A stale flag
+                            // from an older build is cleared so the next start retries AVF.
+                            prefs.edit().remove(K_AVF_FAILED).apply()
+                            publishStartupFailure(startupError ?: "AVF VM exited during start (code $code)", ownerReleased = true)
+                            DshService.postStoppedAlert(app)
+                            DshService.stopSelfIfRunning(app, runGen, serviceRecovery.runStopOwner)
+                            return@synchronized
+                        }
+                        prefs.edit().putString(K_AVF_FAILED, avfBundledVersion ?: "").apply()
+                        log("[dsh-app] AVF launch failed (exit $code${startupError?.let { ": $it" } ?: ""}); starting again with compatible launch", "system")
+                        error = null
+                        setPhase(Phase.STARTING)
+                        restartNow("with compatible launch")
+                        return@synchronized
+                    }
+                    if (startupError != null && !expected && publishStartupFailure(startupError, ownerReleased = true)) {
+                        if (!resetting) DshService.postStoppedAlert(app)
+                        DshService.stopSelfIfRunning(app, runGen, serviceRecovery.runStopOwner)
+                        return@synchronized
+                    }
+                    if (expected || resetting) {
+                        if (!resetting && phase == Phase.STOPPING) setPhase(Phase.INSTALLED)
+                        DshService.stopSelfIfRunning(app, runGen, serviceRecovery.runStopOwner)
+                        return@synchronized
+                    }
+                    // A running VM died from outside (virtmgr kill, memory pressure): the same
+                    // bounded auto-restart as a killed PRoot process, then the failure card.
+                    val tail = synchronized(runTail) { runTail.toList() }
+                    val f = CrashClassifier.classify(code, readyAt, SystemClock.elapsedRealtime(), System.currentTimeMillis(), tail, runSafe)
+                    val now = SystemClock.elapsedRealtime()
+                    val delay = SafePolicy.autoRestartDelay(f.kind, code, readyAt?.let { now - it }, autoRestarts.toList(), now)
+                    if (delay != null && DshService.isRunning) {
+                        autoRestarts.removeAll { now - it >= 600_000L }
+                        autoRestarts.addLast(now)
+                        setPhase(Phase.STARTING)
+                        log("[dsh-app] AVF VM killed from outside; restarting in ${delay / 1000}s", "system")
+                        main.postDelayed({
+                            if (gen == runGen && stopGen < gen && phase == Phase.STARTING && avfProcess == null && DshService.isRunning) {
+                                startProcess()
+                            }
+                        }, delay)
+                        return@synchronized
+                    }
+                    recordFailure(f, tail)
+                    error = "DSH exited unexpectedly (code $code)"
+                    setPhase(Phase.ERROR)
+                    DshService.postStoppedAlert(app)
+                    DshService.stopSelfIfRunning(app, runGen, serviceRecovery.runStopOwner)
+                } finally {
+                    runtimeLogs.flush()
+                }
+            }
+        }
+    }
+
     @Synchronized internal fun stopProcess(expectedGeneration: Int? = null, expectedOwner: String? = null): Boolean {
         // An automatic stop can arrive after a new request but before its START is consumed.
         // Check under the same monitor that accepts starts and advances runGen.
@@ -839,6 +1135,25 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         if (phase == Phase.INSTALLING) return false
         serviceRecovery.clear()
         stopGen = runGen
+        val avf = avfProcess
+        if (avf != null) {
+            setPhase(Phase.STOPPING)
+            // stop() saves DSH_HOME over vsock before teardown; off the main thread.
+            worker.execute {
+                avf.stop()
+                synchronized(this) {
+                    if (avfProcess === avf) avfProcess = null
+                    // The phone bridge's vsock listener (3083) belongs to this
+                    // launch: retire it here like onAvfExit/onExit do, or the
+                    // next AVF start binds a port the old bridge still holds.
+                    PhoneControl.get(app).onEngineStopped()
+                    baseUrl = null
+                    token = null
+                    if (!resetting && phase == Phase.STOPPING) setPhase(Phase.INSTALLED)
+                }
+            }
+            return true
+        }
         val p = process
         if (p == null) {
             if (phase == Phase.STARTING) {
@@ -904,6 +1219,13 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         setPhase(Phase.STOPPING)
         worker.execute {
             try {
+                avfProcess?.let { avf ->
+                    avf.stop()
+                    check(avf.awaitExit(15_000)) { "runtime stop incomplete; retry reset after cleanup" }
+                    avfImage.reset()
+                    prefs.edit().remove("avf_dsh_home_state").apply()
+                    avfProcess = null
+                }
                 process?.let { p ->
                     p.stop()
                     check(p.awaitExit(15_000)) { "runtime stop incomplete; retry reset after cleanup" }
@@ -949,11 +1271,11 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 log("[dsh-app] reset failed: ${e.message}", "system")
                 // Still stopping while the old process hasn't exited (its exit report moves the
                 // phase on); otherwise the runtime is either still whole or gone.
-                val installed = runCatching { installer.isCurrent() }.getOrDefault(false)
+                val installed = runCatching { installer.isCurrent() }.getOrDefault(false) || avfImage.installedVersion() != null
                 synchronized(this) {
                     resetting = false
                     setPhase(when {
-                        process != null -> Phase.STOPPING
+                        process != null || avfProcess != null -> Phase.STOPPING
                         installed -> Phase.INSTALLED
                         else -> Phase.NOT_INSTALLED
                     })
@@ -1426,6 +1748,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         private const val K_TAWC_ENGINE = "tawcEngine"
         /** Runtime version tawcroot failed to start DSH with. */
         private const val K_TAWC_FAILED = "tawcEngineFailedRuntime"
+        private const val K_AVF_ENGINE = "avfEngine"
+        /** VM image version the AVF backend failed to start DSH with. */
+        private const val K_AVF_FAILED = "avfEngineFailedRuntime"
         private const val MAIN_FAILURE_LOG = "failure-normal.log"
         private const val LATEST_FAILURE_LOG = "failure-latest.log"
 
