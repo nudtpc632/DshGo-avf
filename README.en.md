@@ -8,6 +8,16 @@
 >
 > DSHGO-AVF provides an Android Virtualization Framework (AVF) backend, isolated from the phone OS. The noproot build uses AVF only; the standard build offers both AVF and a PRoot-compatible launch. The version, downloads, and AVF instructions in this section apply only to DSHGO-AVF, not to upstream DSH Go.
 >
+> ### 🧭 Three release lines — which one to pick
+>
+> | Line | Current version | Backend | Guest memory | Who it's for |
+> |---|---|---|---|---|
+> | **Mainline** (recommended, Latest) | [v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1) | AVF, kernel from the device virt APEX (microdroid) | **3G** + 2G workspace | Most devices: newest features, most memory; in-app update checks follow this line |
+> | **xkernel variant** (prerelease) | [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) | AVF, kernel **bundled in the APK** (X-Kernel) | **2G** + 1.5G workspace | Compatibility choice when the device APEX lacks a usable guest kernel; same features as mainline, less memory; updates are manual downloads |
+> | **Standard** (legacy, no longer updated) | [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4) | **PRoot ↔ AVF switchable** | phone storage (PRoot) / 2G (AVF) | Devices needing the PRoot-compatible launch; features frozen at 1.6.1, no new upstream syncs |
+>
+> All three lines share **one fixed release key** (since v1.7.0-avf.6): install over each other to switch, data kept. Upgrading from avf.4/avf.5 or an upstream build needs one uninstall first. Mainline and the xkernel variant are functionally identical (same engine, same patch chain); they differ only in kernel source and guest memory.
+>
 > **Latest DSHGO-AVF release: [v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1)** (upstream v1.8.1 sync: Companion Porch, 3D Whale Island, SAF directory sharing, major performance work; AVF 2 vCPUs 3GB + 2GB workspace, DSH engine 0.2.2-rc.1)
 >
 > | Download | Description |

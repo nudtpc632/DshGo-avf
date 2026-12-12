@@ -8,6 +8,16 @@
 >
 > DSHGO-AVF 为 Android 提供系统虚拟机（Android Virtualization Framework，AVF）运行后端，与手机系统隔离。noproot 版仅使用 AVF；标准版同时提供 AVF 与 PRoot 兼容启动。此处的版本号、下载链接和 AVF 使用说明仅适用于 DSHGO-AVF，不代表上游 DSH Go 的版本或安装包。
 >
+> ### 🧭 三条发行线，怎么选
+>
+> | 发行线 | 当前版本 | 运行后端 | guest 内存 | 适合谁 |
+> |---|---|---|---|---|
+> | **主线**（推荐，Latest） | [v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1) | AVF，内核来自设备 virt APEX（microdroid） | **3G** + 2G 工作空间 | 绝大多数设备：功能最新、内存最大，App 内「检查更新」跟随此线 |
+> | **xkernel 变体**（prerelease） | [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) | AVF，内核**随 APK 内置**（X-Kernel） | **2G** + 1.5G 工作空间 | 设备 APEX 缺少可用 guest 内核时的兼容选择；功能与主线一致，内存较小；更新需手动下载 |
+> | **标准版**（旧线，维护停止） | [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4) | **PRoot ↔ AVF 可切换** | 随手机存储（PRoot）/ 2G（AVF） | 需要 PRoot 兼容启动的设备；功能停在 1.6.1，不再同步上游新功能 |
+>
+> 三条线**同一固定发布密钥**（v1.7.0-avf.6 起），可互相覆盖安装切换、数据保留；从 avf.4/avf.5 或上游原版升上来需先卸载一次。主线与 xkernel 变体功能完全一致（同引擎、同补丁链），差异只在内核来源与 guest 内存。
+>
 > **DSHGO-AVF 最新发行版：[v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1)**（同步上游 v1.8.1：伙伴门廊、3D 鲸屿、SAF 目录共享、性能大版本；AVF 2 核 3G + 2G 工作空间，DSH 引擎 0.2.2-rc.1）
 >
 > | 下载 | 说明 |
