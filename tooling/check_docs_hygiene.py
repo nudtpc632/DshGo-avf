@@ -105,6 +105,7 @@ SOURCE_SCAN_ROOTS = (
 )
 
 SKIP_DIR_NAMES = frozenset({
+    ".cache",
     ".git",
     ".dart_tool",
     ".gradle",

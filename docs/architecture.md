@@ -268,3 +268,7 @@ flowchart LR
   - [`docs/design/workshop.md`](design/workshop.md) — 创意工坊客户端与 Worker 接口设计
   - [`docs/design/delta-update.md`](design/delta-update.md) — Android 增量更新包与自更新安装校验
   - [`docs/design/usage-metrics.md`](design/usage-metrics.md) — 匿名使用统计日账本与 Worker 上报报表
+- **AVF 后端（本 fork）**：
+  - [`docs/design/avf-backend.md`](design/avf-backend.md) — AVF 运行后端总体设计（与 PRoot 的关系、启动链）
+  - [`docs/design/avf-srs.md`](design/avf-srs.md) · [`docs/design/avf-hld.md`](design/avf-hld.md) · [`docs/design/avf-lld.md`](design/avf-lld.md) — AVF 需求、概要与详细设计
+  - [`docs/design/avf-test-report.md`](design/avf-test-report.md) · [`docs/design/avf-vs-proot-benchmark.md`](design/avf-vs-proot-benchmark.md) — AVF 真机测试报告与 PRoot 对比基准
