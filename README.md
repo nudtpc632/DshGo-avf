@@ -13,6 +13,7 @@
 > | 下载 | 说明 |
 > |---|---|
 > | [dsh-go-1.8.1-avf.1-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1/dsh-go-1.8.1-avf.1-arm64-noproot.apk) | **推荐**：AVF-only，无 PRoot，约 945 MB |
+> | [dsh-go-1.8.1-avf.1-xkernel-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1-xkernel/dsh-go-1.8.1-avf.1-xkernel-arm64-noproot.apk) | 可选变体（prerelease）：内置 X-Kernel，不依赖设备 APEX 内核；guest 内存 2G（主线 3G），约 954 MB。见 [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) |
 >
 > 本版只发布 noproot（AVF-only）安装包；需要 PRoot 兼容启动的标准版请使用 [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4)。⚠️ v1.7.0-avf.6 起启用固定发布密钥，与 avf.4/avf.5 签名不同，**需卸载后安装**；avf.6 及之后的正式版同签名，支持覆盖升级与 App 内自更新。
 >

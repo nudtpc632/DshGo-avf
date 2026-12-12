@@ -13,6 +13,7 @@
 > | Download | Description |
 > |---|---|
 > | [dsh-go-1.8.1-avf.1-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1/dsh-go-1.8.1-avf.1-arm64-noproot.apk) | **Recommended**: AVF-only, no PRoot, ~945 MB |
+> | [dsh-go-1.8.1-avf.1-xkernel-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1-xkernel/dsh-go-1.8.1-avf.1-xkernel-arm64-noproot.apk) | Optional variant (prerelease): bundled X-Kernel, no device APEX kernel needed; guest memory 2G (mainline 3G), ~954 MB. See [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) |
 >
 > This release ships only the noproot (AVF-only) APK; for the standard build with the PRoot compatible launch use [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4). ⚠️ From v1.7.0-avf.6 a fixed release key is used, different from avf.4/avf.5: **uninstall first**. avf.6 and later formal releases share this key and install in place with in-app updates.
 >
