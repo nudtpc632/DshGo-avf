@@ -27,10 +27,6 @@ class BackgroundProbeActivity : Activity() {
     private var reportedDetached = false
     private var view: View? = null
     private val expire = Runnable { finishAndRemoveTask() }
-    // The Shell open transition fades the task leash from 0 and InputDispatcher drops touches
-    // below its opacity threshold. The fade is on the leash, not this window, so wait a fixed
-    // settle period after the first frame before arming (bounded by the 8s expire above).
-    private val settle = Runnable { maybeArm() }
 
     private val finishReceiver = object : ResultReceiver(ui) {
         override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
@@ -108,9 +104,6 @@ class BackgroundProbeActivity : Activity() {
         if (armed || !resumed || !frameCommitted || !hasWindowFocus() || isFinishing || isDestroyed ||
             !body.isAttachedToWindow || expectedDisplay <= Display.DEFAULT_DISPLAY ||
             actualDisplayId() != expectedDisplay || body.display?.displayId != expectedDisplay) return
-        // The open transition fade (~500ms) is still running when the first frame commits;
-        // a touch sent now would be dropped. Arm once, after the settle delay.
-        if (!settled) { settled = true; ui.postDelayed(settle, 800); return }
         val location = IntArray(2)
         body.getLocationOnScreen(location)
         armed = true
@@ -119,7 +112,6 @@ class BackgroundProbeActivity : Activity() {
             putInt(ProbeActivityContract.Y, location[1] + body.height / 2)
         })
     }
-    private var settled = false
 
     private fun report(code: Int, data: Bundle = Bundle()) {
         data.putString(ProbeActivityContract.NONCE, nonce)
@@ -129,7 +121,6 @@ class BackgroundProbeActivity : Activity() {
 
     override fun onDestroy() {
         ui.removeCallbacks(expire)
-        ui.removeCallbacks(settle)
         super.onDestroy()
         val decor = window.decorView
         // finish() and onDestroy() alone are not proof that WindowManager removed the window.

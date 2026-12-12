@@ -77,8 +77,5 @@
   "marketInstallRefused": "这个引擎不能安装市场插件",
   "localEnvChooseUseTitle": "想怎么用 dsh-Go？",
   "localEnvTavernTitle": "和角色聊天",
-  "localEnvTavernDetail": "接回 DeepSeek 的对话也在这里 · 不用安装",
-  "localEnvBackendProot": "兼容模式（PRoot）",
-  "localEnvBackendProotHint": "与手机共享内核，兼容性最好。之后可在「本机引擎」页切换。",
-  "localEnvBackendAvfHint": "独立 Linux 内核，与手机系统隔离。之后可在「本机引擎」页切换。"
+  "localEnvTavernDetail": "接回 DeepSeek 的对话也在这里 · 不用安装"
 }

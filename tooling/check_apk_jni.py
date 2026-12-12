@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Check JNI class definitions in the actual R8 output, not just DEX string references.
-
-Also checks that a bundled libvsock_client.so exports every JNI symbol Vsock.kt
-declares: a stale library once shipped without shutdownNative and crashed every
-engine stop (issue #37). The expected symbol list is derived from the Kotlin
-external declarations, not maintained by hand.
-"""
+"""Check JNI class definitions in the actual R8 output, not just DEX string references."""
 
 import argparse
 from pathlib import Path
@@ -21,51 +15,9 @@ REQUIRED_CLASSES = {
     "Lai/onnxruntime/TensorInfo;",
 }
 
-ROOT = Path(__file__).resolve().parent.parent
-VSOCK_KOTLIN = ROOT / "app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/avf/Vsock.kt"
-VSOCK_LIB = re.compile(r"lib/[^/]+/libvsock_client\.so")
-# JNI name mangling: '.' and '_' in the class path become '_1'.
-VSOCK_CLASS_MANGLED = "Java_io_github_ccch1mneyyy_dsh_1app_runtime_avf_Vsock_"
-
 
 class ApkJniError(ValueError):
     pass
-
-
-def vsock_required_symbols(kotlin_source: Path = VSOCK_KOTLIN) -> set[str]:
-    """JNI symbols for every external fun in Vsock.kt (@JvmName wins over the Kotlin name)."""
-    text = kotlin_source.read_text(encoding="utf-8")
-    symbols = set()
-    for line in text.splitlines():
-        match = re.search(r"\bexternal\s+fun\s+(\w+)\s*\(", line)
-        if not match:
-            continue
-        jvm_name = re.search(r'@JvmName\("(\w+)"\)', line)
-        name = jvm_name.group(1) if jvm_name else match.group(1)
-        symbols.add(VSOCK_CLASS_MANGLED + name.replace("_", "_1"))
-    if not symbols:
-        raise ApkJniError(f"No external fun declarations found in {kotlin_source}")
-    return symbols
-
-
-def check_vsock_symbols(apk: zipfile.ZipFile) -> None:
-    """Every bundled libvsock_client.so must export all declared JNI symbols.
-
-    The dynamic string table (.dynstr) holds every exported symbol name; a
-    name present there is exported (the library has no hidden local symbols
-    with these names). Absent library = AVF not bundled, nothing to check.
-    """
-    libs = [name for name in apk.namelist() if VSOCK_LIB.fullmatch(name)]
-    if not libs:
-        return
-    required = vsock_required_symbols()
-    for name in libs:
-        data = apk.read(name)
-        missing = {symbol for symbol in required if symbol.encode("ascii") + b"\x00" not in data}
-        if missing:
-            raise ApkJniError(
-                f"{name} is missing JNI symbols (stale libvsock_client.so? rebuild with "
-                f"runtime/vm/build-vsock-jni.sh): " + ", ".join(sorted(missing)))
 
 
 def dex_classes(data: bytes) -> set[str]:
@@ -120,7 +72,6 @@ def check_apk_jni(path: Path) -> None:
                 raise ApkJniError("APK contains no classes*.dex")
             for name in dex_files:
                 defined.update(dex_classes(apk.read(name)))
-            check_vsock_symbols(apk)
     except (OSError, zipfile.BadZipFile) as error:
         raise ApkJniError(f"Cannot inspect APK: {error}") from error
     missing = REQUIRED_CLASSES - defined

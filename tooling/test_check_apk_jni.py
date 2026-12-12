@@ -6,8 +6,7 @@ import tempfile
 import unittest
 import zipfile
 
-from check_apk_jni import (ApkJniError, REQUIRED_CLASSES, VSOCK_CLASS_MANGLED,
-                           check_apk_jni, dex_classes, vsock_required_symbols)
+from check_apk_jni import ApkJniError, REQUIRED_CLASSES, check_apk_jni, dex_classes
 
 
 def dex_fixture(defined, referenced=()):
@@ -70,58 +69,6 @@ class ApkJniTest(unittest.TestCase):
             struct.pack_into("<I", data, offset, value)
             with self.subTest(offset=offset), self.assertRaises(ApkJniError):
                 dex_classes(bytes(data))
-
-
-class VsockSymbolTest(unittest.TestCase):
-    """The vsock gate derives its symbol list from Vsock.kt, not a hand-kept copy."""
-
-    def test_required_symbols_match_the_kotlin_declarations(self):
-        symbols = vsock_required_symbols()
-        # shutdownNative is the symbol the stale v1.7.0-avf.4 library lacked (issue #37).
-        self.assertIn(VSOCK_CLASS_MANGLED + "shutdownNative", symbols)
-        self.assertEqual(symbols, {VSOCK_CLASS_MANGLED + name for name in
-                                   ("connectNative", "listenNative", "acceptNative",
-                                    "shutdownNative", "read", "write", "close")})
-
-    def so_fixture(self, symbols):
-        # A .dynstr-like blob: each exported name NUL-terminated, as in a real ELF.
-        return b"\x00" + b"\x00".join(s.encode("ascii") for s in symbols) + b"\x00"
-
-    def check_with_so(self, symbols):
-        self.check({"classes.dex": dex_fixture(REQUIRED_CLASSES),
-                    "lib/arm64-v8a/libvsock_client.so": self.so_fixture(symbols)})
-
-    def check(self, entries):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "app.apk"
-            with zipfile.ZipFile(path, "w") as apk:
-                for name, data in entries.items():
-                    apk.writestr(name, data)
-            check_apk_jni(path)
-
-    def test_complete_library_passes(self):
-        self.check_with_so(vsock_required_symbols())
-
-    def test_stale_library_missing_shutdown_native_fails(self):
-        stale = vsock_required_symbols() - {VSOCK_CLASS_MANGLED + "shutdownNative"}
-        with self.assertRaisesRegex(ApkJniError, "shutdownNative"):
-            self.check_with_so(stale)
-
-    def test_no_vsock_library_is_not_an_error(self):
-        # AVF not bundled (e.g. x64): the class gate still applies, vsock is skipped.
-        self.check({"classes.dex": dex_fixture(REQUIRED_CLASSES)})
-
-    def test_every_bundled_abi_is_checked(self):
-        complete = self.so_fixture(vsock_required_symbols())
-        stale = self.so_fixture(vsock_required_symbols() - {VSOCK_CLASS_MANGLED + "shutdownNative"})
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "app.apk"
-            with zipfile.ZipFile(path, "w") as apk:
-                apk.writestr("classes.dex", dex_fixture(REQUIRED_CLASSES))
-                apk.writestr("lib/arm64-v8a/libvsock_client.so", complete)
-                apk.writestr("lib/x86_64/libvsock_client.so", stale)
-            with self.assertRaisesRegex(ApkJniError, "x86_64"):
-                check_apk_jni(path)
 
 
 if __name__ == "__main__":

@@ -37,22 +37,8 @@ class ApkInstaller(private val context: Context) {
             // The base delta patches start from, and what tells one installed build from another.
             "apkPath" to context.applicationInfo.sourceDir,
             "lastUpdateTime" to pkg.lastUpdateTime,
-            // An AVF-only build (VM image bundled, no PRoot rootfs archive): the
-            // updater must offer the matching -noproot asset, not the standard
-            // one, so an update never changes the runtime shape (issue #5).
-            "avfOnly" to avfOnlyBuild(),
         )
     }
-
-    /** Same test as RuntimeController.avfOnly, read straight from the assets. */
-    private fun avfOnlyBuild(): Boolean = runCatching {
-        val hasVm = runCatching {
-            context.assets.open("runtime-avf/vm-manifest.json").close(); true
-        }.getOrDefault(false)
-        val manifest = org.json.JSONObject(
-            context.assets.open("runtime/manifest.json").bufferedReader().use { it.readText() })
-        hasVm && !manifest.has("rootfs")
-    }.getOrDefault(false)
 
     /** Android 8+: the per-app "install unknown apps" switch. */
     fun canRequestInstalls(): Boolean =

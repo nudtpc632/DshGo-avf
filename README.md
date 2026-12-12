@@ -2,66 +2,6 @@
   <b>简体中文</b> · <a href="README.en.md">English</a>
 </p>
 
-> ## 📱 DSHGO-AVF（本仓库发行版）
->
-> **名称边界**：**DSH Go** 是上游项目及应用的原名（[上游仓库](https://github.com/ccch1mneyyy/dsh-Go)）；**DSHGO-AVF** 是本仓库及其 AVF 发行版，基于上游 DSH Go 开发。安装后，应用桌面名称和界面品牌仍显示为「DSH Go」。
->
-> DSHGO-AVF 为 Android 提供系统虚拟机（Android Virtualization Framework，AVF）运行后端，与手机系统隔离。noproot 版仅使用 AVF；标准版同时提供 AVF 与 PRoot 兼容启动。此处的版本号、下载链接和 AVF 使用说明仅适用于 DSHGO-AVF，不代表上游 DSH Go 的版本或安装包。
->
-> ### 🧭 三条发行线，怎么选
->
-> | 发行线 | 当前版本 | 运行后端 | guest 内存 | 适合谁 |
-> |---|---|---|---|---|
-> | **主线**（推荐，Latest） | [v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1) | AVF，内核来自设备 virt APEX（microdroid） | **3G** + 2G 工作空间 | 绝大多数设备：功能最新、内存最大，App 内「检查更新」跟随此线 |
-> | **xkernel 变体**（prerelease） | [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) | AVF，内核**随 APK 内置**（X-Kernel） | **2G** + 1.5G 工作空间 | 设备 APEX 缺少可用 guest 内核时的兼容选择；功能与主线一致，内存较小；更新需手动下载 |
-> | **标准版**（旧线，维护停止） | [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4) | **PRoot ↔ AVF 可切换** | 随手机存储（PRoot）/ 2G（AVF） | 需要 PRoot 兼容启动的设备；功能停在 1.6.1，不再同步上游新功能 |
->
-> 三条线**同一固定发布密钥**（v1.7.0-avf.6 起），可互相覆盖安装切换、数据保留；从 avf.4/avf.5 或上游原版升上来需先卸载一次。主线与 xkernel 变体功能完全一致（同引擎、同补丁链），差异只在内核来源与 guest 内存。
->
-> **DSHGO-AVF 最新发行版：[v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1)**（同步上游 v1.8.1：伙伴门廊、3D 鲸屿、SAF 目录共享、性能大版本；AVF 2 核 3G + 2G 工作空间，DSH 引擎 0.2.2-rc.1）
->
-> | 下载 | 说明 |
-> |---|---|
-> | [dsh-go-1.8.1-avf.1-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1/dsh-go-1.8.1-avf.1-arm64-noproot.apk) | **推荐**：AVF-only，无 PRoot，约 945 MB |
-> | [dsh-go-1.8.1-avf.1-xkernel-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1-xkernel/dsh-go-1.8.1-avf.1-xkernel-arm64-noproot.apk) | 可选变体（prerelease）：内置 X-Kernel，不依赖设备 APEX 内核；guest 内存 2G（主线 3G），约 954 MB。见 [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) |
->
-> 本版只发布 noproot（AVF-only）安装包；需要 PRoot 兼容启动的标准版请使用 [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4)。⚠️ v1.7.0-avf.6 起启用固定发布密钥，与 avf.4/avf.5 签名不同，**需卸载后安装**；avf.6 及之后的正式版同签名，支持覆盖升级与 App 内自更新。
->
-> **AVF 使用前提**：设备支持系统虚拟机（`/apex/com.android.virt`），且每次安装后需授予权限：
-> ```
-> adb shell pm grant io.github.ccch1mneyyy.dsh_app android.permission.MANAGE_VIRTUAL_MACHINE
-> adb shell pm grant io.github.ccch1mneyyy.dsh_app android.permission.USE_CUSTOM_VIRTUAL_MACHINE
-> ```
-> noproot 版授权后自动走 AVF；标准版还需在「设置 › 诊断 › 开发者选项」停止引擎后打开「虚拟机后端（AVF）」。
->
-> ⚠️ v1.4.1-avf.1 / v1.4.0-avf.1 存在冷启动「安装未完成」与「出错了」缺陷（[issue #3](https://github.com/nudtpc632/DshGo-avf/issues/3)），安装包已下架。请使用最新版；旧版修复版：[v1.4.1-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.1-avf.2) / [v1.4.0-avf.2](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.4.0-avf.2)。
->
-> 🔀 自 v1.6.1-avf.2 起，标准版可在「设置 › 本机引擎 › 运行方式」随时切换 PRoot ↔ AVF，切换时可选复制引擎数据（单向、原数据保留）。
->
-> 🛠 v1.6.1-avf.3 修复「检查手机操控」在 root Shizuku 下恒报「系统拒绝了操作」的两处缺陷（[issue #24](https://github.com/nudtpc632/DshGo-avf/issues/24)），自检输入探针真机全 pass。
->
-> 📦 v1.6.1-avf.4 扩大工作空间：AVF 虚拟机内存 512MB→2GB，`/root/workspace` 挂 1.5GB 可写内存盘（会话级，重启清空）；PRoot 工作空间随手机存储（数百 GB）。
->
-> 🆕 v1.7.0-avf.1 同步上游 v1.7.0：手机操控快车道与技能脚本回放、语音通话后台/锁屏保持、伙伴小屋重塑、消息原地切换版本、内联读图与富文件预览、主题工作室升级；AVF 虚拟机镜像已按 1.7.0 补丁链重建。
->
-> 🛠 v1.7.0-avf.2 修复 AVF 版「终端」页恒报「没能启动终端」（[issue #31](https://github.com/nudtpc632/DshGo-avf/issues/31)）：guest 补挂 devpts/ptmx，终端真机实测可用。
->
-> ⚡ v1.7.0-avf.3 AVF 虚拟机升为 **2 核 2G**（[issue #33](https://github.com/nudtpc632/DshGo-avf/issues/33)），只读根分区余量加大（df 90%→74%，不再误报磁盘紧张）。
->
-> 📦 v1.7.0-avf.4 工作空间 **1.5G→2G**、虚拟机内存 **2G→3G**（[issue #35](https://github.com/nudtpc632/DshGo-avf/issues/35)）；工作空间仍会话级（重启清空），模型配置与对话持久保留。
->
-> 🛠 v1.7.0-avf.5 / v1.7.0-avf.6 修复 AVF 模式下「停止/重启引擎」闪退（[issue #37](https://github.com/nudtpc632/DshGo-avf/issues/37)）：avf.4 打包了过时的 `libvsock_client.so`（缺 `shutdownNative`）。avf.6 为完整构建链正式版：每次构建强制重建 vsock JNI 并校验 APK 符号（[PR #38](https://github.com/nudtpc632/DshGo-avf/pull/38)），启用固定发布密钥。
->
-> 🆕 v1.8.1-avf.1 noproot 版首启直走 AVF，不再询问 PRoot/AVF 后端（[issue #42](https://github.com/nudtpc632/DshGo-avf/issues/42)）；与 avf.6 同签名，覆盖安装数据保留。
->
-> 🔔 自 v1.5.0-avf.1 起，App 内「检查更新」只认本仓库 Releases，可直接在 App 内升级（[issue #5](https://github.com/nudtpc632/DshGo-avf/issues/5)）；从 1.4.x 或上游原版升上来需手动安装一次（签名不同需先卸载）。
->
-<hr>
-
-<h2>上游 DSH Go 通用项目介绍（以下不是 DSHGO-AVF 发行信息）</h2>
-
-<p>以下内容保留自上游 DSH Go README，用于介绍上游项目及通用功能。文中「DSH Go」指上游项目/应用原名；其中上游 Releases、源码、社区和问题反馈链接均属于上游，不是 DSHGO-AVF 的下载或支持入口。DSHGO-AVF 的版本和安装包请以上方专属区域为准。</p>
-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-zh-dark.webp">
@@ -103,12 +43,12 @@
 <br>
 
 <a id="download"></a>
-<h3 align="center">下载 DSHGO-AVF</h3>
+<h3 align="center">下载 DSH Go</h3>
 
-<p align="center">下载本仓库维护的 DSHGO-AVF 安装包（当前 v1.8.1-avf.1，arm64 noproot 版；安装后仍显示应用名 DSH Go）。需要 PRoot 兼容启动请使用 v1.6.1-avf.4 标准版。</p>
+<p align="center">从 GitHub Releases 或官网下载页获取最新版 APK，常见手机选 arm64 包。</p>
 
 <p align="center">
-  <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="从 GitHub Releases 下载 AVF 版" src="https://img.shields.io/badge/GitHub%20Releases-%E4%B8%8B%E8%BD%BD%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="上游原版下载" src="https://img.shields.io/badge/%E4%B8%8A%E6%B8%B8%E5%8E%9F%E7%89%88-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
+  <a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="从 GitHub Releases 下载" src="https://img.shields.io/badge/GitHub%20Releases-%E4%B8%8B%E8%BD%BD%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://go.chimneys.ai/download"><img alt="从官网下载页下载" src="https://img.shields.io/badge/go.chimneys.ai-%E5%AE%98%E7%BD%91%E4%B8%8B%E8%BD%BD-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
 </p>
 
 <p align="center">
@@ -247,7 +187,7 @@ DSH Go 提供聊天界面、本机运行环境和远程连接，是基于 [DeepS
 
 安装要求为 Android 8.0（API 26）及以上。Release 页面上的 **arm64** 安装包适用于常见的 64 位 Android 手机；x86_64 设备和模拟器用的 x64 包在发布说明末尾的「其他版本下载」里。仓库没有 32 位 ARM 构建。
 
-1. 从[本仓库 GitHub Releases](https://github.com/nudtpc632/DshGo-avf/releases/latest)下载 arm64 APK（推荐 noproot 版），并按系统提示允许该安装来源。AVF 需设备支持系统虚拟机，且每次安装后按顶部横幅的 `pm grant` 命令授予虚拟机权限。
+1. 从 [GitHub Releases](https://github.com/ccch1mneyyy/dsh-go/releases/latest) 或[官网下载页](https://go.chimneys.ai/download)下载对应架构的 APK，并按系统提示允许该安装来源。
 2. 首次启动时，选择在本机安装运行环境，或连接远程主机。
 3. 为所选主机配置模型和所需凭据，再开始对话；部分远程渠道需要在主机侧配置。
 
@@ -315,7 +255,7 @@ Android 8 及以上。手机直接下载 Release 页面上的安装包即可，�
 
 ## 从源码构建
 
-以下流程面向 **Linux x86_64**。当前工具链脚本默认安装 JDK 17、Flutter 3.47.7 和 Android SDK/NDK；App 要求 Dart `^3.13.5`。准备 Bash、Git、curl、tar、unzip、xz、Python 3、zstd（Python 未提供 `compression.zstd` 时用于解包 zstd 压缩的 deb）、file 和常见 GNU 命令；重新解析 Ubuntu 软件包锁时还需要 gpgv。
+以下流程面向 **Linux x86_64**。当前工具链脚本默认安装 JDK 17、Flutter 3.47.7 和 Android SDK/NDK；App 要求 Dart `^3.13.4`。准备 Bash、Git、curl、tar、unzip、xz、Python 3、zstd（Python 未提供 `compression.zstd` 时用于解包 zstd 压缩的 deb）、file 和常见 GNU 命令；重新解析 Ubuntu 软件包锁时还需要 gpgv。
 
 先取得完整源码和项目资源。`app/pubspec.yaml` 声明的字体、图片等都是构建输入，运行时包由下面的脚本生成。
 
@@ -355,16 +295,16 @@ DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh --dry-run -f all
 
 | 路径 | 内容 |
 | --- | --- |
-| `app/` | Flutter 界面、Android Kotlin 实现与开发中的 iOS Swift/WidgetKit 实现 |
-| `packages/dsh_client/` | DSH Web API 的 Dart 客户端 |
-| `packages/dsh_remote/` | DSH Remote 的 Dart 客户端 |
-| `runtime/` | Android Linux 运行时、iOS 运行时特化、引擎补丁与 App 桥接 |
+| `app/` | Flutter 界面，以及 Android（Kotlin）、iOS（Swift/WidgetKit）、HarmonyOS（ArkTS）宿主实现 |
+| `packages/` | 纯 Dart 包：`dsh_client`（DSH Web API）、`dsh_remote`（DSH Remote）、`dsh_tavern`（酒馆引擎）、`dartssh2`（本地补丁） |
+| `runtime/` | Android/iOS/HarmonyOS 运行时组装、引擎补丁、App 桥接与主机侧媒体插件（`runtime/media/`） |
 | `sdk/plugin-kit/` | 原生插件作者工具包；在仓库中使用，未发布到 npm |
 | `examples/plugins/` | 插件示例 |
-| `docs/guide/`、`docs/plugins/`、`docs/pets/`、`docs/live2d/` | 用户指南、插件开发、宠物包与 Live2D 伙伴制作 |
+| `market/` | 插件市场目录与静态扫描工具 |
+| `docs/guide/`、`docs/plugins/`、`docs/pets/`、`docs/live2d/` | 用户指南、插件开发、宠物包与 Live2D 伙伴制作（架构地图见 [docs/architecture.md](docs/architecture.md)） |
 | `docs/assets/` | 本页用到的展示图、桌宠动图和社群二维码 |
-| `tooling/` | 工具链、Android APK/iOS 开发构建与诊断脚本 |
-| `services/`、`site/`、`infra/` | 配套分享服务、网站和部署材料 |
+| `tooling/` | 工具链、Android/iOS/HarmonyOS 构建、门禁与诊断脚本 |
+| `services/`、`site/`、`infra/` | 配套分享与工坊 Worker 服务、官网和部署材料 |
 
 ## 参与贡献
 

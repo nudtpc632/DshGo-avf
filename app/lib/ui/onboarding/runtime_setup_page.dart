@@ -36,7 +36,7 @@ enum _SetupView { choose, waiting, installing, done, failed }
 /// ([RuntimeChoiceView]).
 ///
 /// With [waiting], it is first run's last stop: everything else is set and
-/// only the unpack is left (docs/design/onboarding-parallel-setup.md).
+/// only the unpack is left.
 class RuntimeSetupPage extends ConsumerStatefulWidget {
   const RuntimeSetupPage({
     super.key,
@@ -202,7 +202,7 @@ class _RuntimeSetupPageState extends ConsumerState<RuntimeSetupPage> {
       _SetupView.choose => _upgrade ? l10n.shellRuntimeFilesKept : l10n.shellRuntimeFirstSetup,
       _SetupView.done => l10n.shellRuntimeContinuing,
       _SetupView.failed when state.status.keepFailed => l10n.shellRuntimeRestoreFailed,
-      _SetupView.failed => setupFailureBody(state.status.error),
+      _SetupView.failed => humanizeRuntimeError(state.status.error) ?? l10n.shellRuntimeExtractFailed,
     };
     final meta = view == _SetupView.installing ? installMetaLine(l10n, progress, ref.watch(installEtaProvider)) : null;
     // Set up and waiting: when a notification can say it's done, say so. HarmonyOS

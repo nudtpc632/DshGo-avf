@@ -1,6 +1,5 @@
-// First run on this phone sets up while the runtime unpacks
-// (docs/design/onboarding-parallel-setup.md). Shared here: the one way an
-// unpack starts, where it stands in first-run terms, the time-left estimate,
+// First run on this phone sets up while the runtime unpacks. Shared here: the
+// one way an unpack starts, where it stands in first-run terms, the time-left estimate,
 // and the quiet capsule + status sheet that keep it in view on the pages that
 // run beside it.
 
@@ -17,7 +16,7 @@ import '../../state/onboarding_state.dart';
 import '../common/app_sheet.dart';
 import '../common/progress_halo.dart';
 import '../common/sliding_number.dart';
-import '../engine/engine_status.dart' show setupFailureBody;
+import '../engine/engine_status.dart' show humanizeRuntimeError;
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'runtime_setup_page.dart' show showRuntimeLogSheet;
@@ -557,7 +556,7 @@ class _SetupStatusSheet extends ConsumerWidget {
         ? l10n.shellRuntimeReady
         : l10n.shellRuntimePreparing;
     final body = failed
-        ? setupFailureBody(state.status.error)
+        ? humanizeRuntimeError(state.status.error) ?? l10n.shellRuntimeExtractFailed
         : ready
         ? l10n.shellRuntimeLocalOnly
         : l10n.shellRuntimeFirstSetup;

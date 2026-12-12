@@ -10,7 +10,6 @@ class InstalledApp {
     this.freeBytes,
     this.apkPath,
     this.lastUpdateTime,
-    this.avfOnly = false,
   });
 
   factory InstalledApp.fromMap(Map<Object?, Object?> map) => InstalledApp(
@@ -21,7 +20,6 @@ class InstalledApp {
     freeBytes: (map['freeBytes'] as num?)?.toInt(),
     apkPath: map['apkPath'] as String?,
     lastUpdateTime: (map['lastUpdateTime'] as num?)?.toInt(),
-    avfOnly: map['avfOnly'] == true,
   );
 
   final String? versionName;
@@ -48,10 +46,6 @@ class InstalledApp {
   /// The installed APK (`applicationInfo.sourceDir`), which delta patches
   /// start from.
   final String? apkPath;
-
-  /// An AVF-only build (VM image, no PRoot rootfs): updates must keep the
-  /// `-noproot` asset variant (issue #5).
-  final bool avfOnly;
 
   /// When this build was installed (ms since the epoch). With [versionCode]
   /// it tells one installed build from another.

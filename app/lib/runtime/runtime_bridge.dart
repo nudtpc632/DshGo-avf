@@ -202,11 +202,6 @@ class RuntimeStatus {
     this.tawcEngineEnabled = false,
     this.tawcEngineAvailable = false,
     this.tawcEngineActive = false,
-    this.avfEngineEnabled = false,
-    this.avfEngineAvailable = false,
-    this.avfEngineActive = false,
-    this.avfEngineFailed = false,
-    this.avfOnly = false,
     this.tawcRecoveryAvailable = false,
     this.currentExecutionMode,
     this.launchSelectedMode,
@@ -291,19 +286,6 @@ class RuntimeStatus {
   final bool tawcEngineAvailable;
   final bool tawcEngineActive;
 
-  /// The opt-in AVF (virtual machine) backend; at most one launch method is on.
-  final bool avfEngineEnabled;
-  final bool avfEngineAvailable;
-  final bool avfEngineActive;
-
-  /// The AVF backend failed to start DSH with this image; compatible launch until re-enabled.
-  final bool avfEngineFailed;
-
-  /// AVF-only build: the VM image is bundled but no PRoot rootfs archive.
-  /// There is no compatible launch to choose or fall back to; the UI must not
-  /// offer a PRoot/AVF choice (issue #42).
-  final bool avfOnly;
-
   /// Android can offer the opt-in launcher for the most recent PRoot failure.
   final bool tawcRecoveryAvailable;
 
@@ -346,10 +328,6 @@ class RuntimeStatus {
     'tawcEngineEnabled': tawcEngineEnabled,
     'tawcEngineAvailable': tawcEngineAvailable,
     'tawcEngineActive': tawcEngineActive,
-    'avfEngineEnabled': avfEngineEnabled,
-    'avfEngineAvailable': avfEngineAvailable,
-    'avfEngineActive': avfEngineActive,
-    'avfEngineFailed': avfEngineFailed,
     'currentExecutionMode': currentExecutionMode,
     'launchSelectedMode': launchSelectedMode,
     'launchSpawned': launchSpawned,
@@ -408,11 +386,6 @@ class RuntimeStatus {
     tawcEngineEnabled: map['tawcEngineEnabled'] == true,
     tawcEngineAvailable: map['tawcEngineAvailable'] == true,
     tawcEngineActive: map['tawcEngineActive'] == true,
-    avfEngineEnabled: map['avfEngineEnabled'] == true,
-    avfEngineAvailable: map['avfEngineAvailable'] == true,
-    avfEngineActive: map['avfEngineActive'] == true,
-    avfEngineFailed: map['avfEngineFailed'] == true,
-    avfOnly: map['avfOnly'] == true,
     tawcRecoveryAvailable: map['tawcRecoveryAvailable'] == true,
     currentExecutionMode: map['currentExecutionMode'] as String?,
     launchSelectedMode: map['launchSelectedMode'] as String?,
@@ -762,11 +735,6 @@ class RuntimeBridge {
   /// Takes effect on the next start; native code rejects changes while active.
   Future<void> setDirectEngine(bool enabled) => _methods.invokeMethod<void>('setDirectEngine', {'enabled': enabled});
   Future<void> setTawcEngine(bool enabled) => _methods.invokeMethod<void>('setTawcEngine', {'enabled': enabled});
-
-  /// [migrate] copies DSH_HOME one way from the backend being left, so a
-  /// switch keeps providers and conversations (the homes are separate).
-  Future<void> setAvfEngine(bool enabled, {bool migrate = false}) =>
-      _methods.invokeMethod<void>('setAvfEngine', {'enabled': enabled, if (migrate) 'migrate': true});
 
   /// Output around the last failure, tokens masked.
   Future<List<String>> failureLog() async => (await _methods.invokeListMethod<String>('failureLog')) ?? const [];

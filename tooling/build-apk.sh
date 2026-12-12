@@ -27,8 +27,8 @@
 #   --dry-run                        print what would run
 #
 # The version name comes from app/pubspec.yaml; its `+N` is only a placeholder.
-# Public release builds ask GitHub only, and ask for a star (DSH_STAR_PROMPT,
-# docs/design/star-prompt.md); --beta, --side, --run and --no-star builds don't. `--beta` embeds the beta channel token
+# Public release builds ask GitHub only, and enable the star prompt (DSH_STAR_PROMPT);
+# --beta, --side, --run and --no-star builds don't. `--beta` embeds the beta channel token
 # (lib/update/update_config.dart) for internal builds; the token file is
 # ~/keys/dshgo-beta-channel.token (mode 600), DSH_BETA_TOKEN_FILE points
 # elsewhere. Never printed, never part of a public release.
@@ -222,19 +222,6 @@ if ! python3 -I "$ROOT/runtime/tawcroot/build.py"; then
   rm -rf "$ROOT/runtime/out-tawcroot" # never package an older build's library
   echo "build-apk: building without libtawcroot.so; the tawcroot launch option will be unavailable" >&2
 fi
-
-# libvsock_client.so for the AVF backend, rebuilt from source every build:
-# runtime/out-vm is gitignored build-machine output, and a stale library there
-# once shipped without shutdownNative, crashing every engine stop (issue #37).
-# Only the jniLibs entry is removed on failure; the VM image assets stay.
-for f in "${flavors[@]}"; do
-  case "$f" in arm64) vsock_abi=arm64-v8a ;; x64) vsock_abi=x86_64 ;; esac
-  if ! bash "$ROOT/runtime/vm/build-vsock-jni.sh" "$vsock_abi"; then
-    rm -f "$ROOT/runtime/out-vm/jniLibs/$vsock_abi/libvsock_client.so" # never package an older build's library
-    [[ $mode == release ]] && die "vsock: libvsock_client.so did not build ($vsock_abi)"
-    echo "build-apk: building without libvsock_client.so; the AVF backend will be unavailable ($vsock_abi)" >&2
-  fi
-done
 
 # aapt2 to read back what was built (optional).
 aapt2=$(command -v aapt2 || true)

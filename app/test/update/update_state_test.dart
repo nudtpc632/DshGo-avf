@@ -17,10 +17,9 @@ import 'support.dart';
 
 const _m1 = UpdateMirror(id: 'm1', label: 'mirror-one.example', prefix: 'https://mirror-one.example/');
 const _sources = UpdateSources(mirrors: [UpdateMirror.github, _m1]);
-const _api = 'https://api.github.com/repos/nudtpc632/DshGo-avf/releases/latest';
-const _gitee = 'https://gitee.com/api/v5/repos/openkylin/dsh-go-avf/releases/latest';
-const _manifest = 'https://github.com/nudtpc632/DshGo-avf/releases/latest/download/update.json';
-const _apkUrl = 'https://github.com/nudtpc632/DshGo-avf/releases/download/v1.2.0/dsh-go-1.2.0-arm64.apk';
+const _api = 'https://api.github.com/repos/ccch1mneyyy/dsh-go/releases/latest';
+const _manifest = 'https://github.com/ccch1mneyyy/dsh-go/releases/latest/download/update.json';
+const _apkUrl = 'https://github.com/ccch1mneyyy/dsh-go/releases/download/v1.2.0/dsh-go-1.2.0-arm64.apk';
 
 final _apk = utf8.encode('PK pretend this is DSH 1.2.0 for arm64');
 
@@ -140,16 +139,16 @@ void main() {
       expect(state.check, UpdateCheckPhase.available);
       expect(state.latest!.version.name, '1.2.0');
       expect(state.asset!.name, 'dsh-go-1.2.0-arm64.apk');
-      expect(http.urls, [_manifest, _api, _gitee, m1]);
+      expect(http.urls, [_manifest, _api, m1]);
 
       now = now.add(const Duration(hours: 5));
       expect(await controller.autoCheckIfDue(), isFalse);
-      expect(http.requests, hasLength(4), reason: 'throttled');
+      expect(http.requests, hasLength(3), reason: 'throttled');
 
       now = now.add(const Duration(hours: 20));
       http.requests.clear();
       expect(await controller.autoCheckIfDue(), isTrue);
-      expect(http.urls, [_manifest, _api, _gitee, m1]);
+      expect(http.urls, [_manifest, _api, m1]);
     });
 
     test('a build without the APK installer (HarmonyOS) never checks or offers', () async {
