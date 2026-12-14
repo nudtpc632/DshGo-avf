@@ -20,6 +20,8 @@
 #   /opt/dsh-go/vm-ctl.mjs   control channel (status/token, DSH_HOME save/restore)
 # Writable state is tmpfs (/tmp, /root/.dsh); the host persists DSH_HOME over
 # vsock:3081 because virtmgr opens disk fds O_RDONLY (no writable data disk).
+# With VM_9P_SHARE set (xkernel variant), /root/workspace is a live virtio-9p
+# share with the host instead of a session tmpfs.
 set -euo pipefail
 
 HERE="$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -43,6 +45,14 @@ VM_ROOTFS_DEVICE="${VM_ROOTFS_DEVICE:-/data/local/tmp/rootfs-vm-$ABI.ext4}"
 # X-Kernel: ns16550 console (no virtio-console), one raw root disk (no GPT),
 # init=/init handed to the rootfs PID 1 (runtime/xkernel/patches/0001).
 VM_PARAMS="console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2"
+# Optional virtio-9p workspace share (xkernel variant): with VM_9P_SHARE set to
+# a host directory, the guest mounts it at /root/workspace (tag carried in
+# dsh.workspace_tag=, default hostshare) instead of the session tmpfs. Off by
+# default: the share schema in vm-config.json below is provisional until the
+# device virtmgr probe passes (runtime/xkernel/README.md, "9p workspace").
+VM_9P_SHARE="${VM_9P_SHARE:-}"
+VM_9P_TAG="${VM_9P_TAG:-hostshare}"
+[[ -z "$VM_9P_SHARE" ]] || VM_PARAMS="$VM_PARAMS dsh.workspace_tag=$VM_9P_TAG"
 # VM guest packages: no git (plugin installs are not supported in the VM yet);
 # busybox-static provides the init shell/applets (no devtmpfs in the guest kernel).
 UBUNTU_EXTRA="tzdata ca-certificates busybox-static"
@@ -166,9 +176,9 @@ fakeroot sh -c '
 
 img_sha="$(sha256 "$img")"
 img_bytes="$(stat -c %s "$img")"
-python3 -I - "$VM_OUT/vm-config.json" "$GUEST_KERNEL_DEVICE" "$VM_ROOTFS_DEVICE" "$VM_MEMORY_MIB" "$VM_PARAMS" <<'PYEOF'
+python3 -I - "$VM_OUT/vm-config.json" "$GUEST_KERNEL_DEVICE" "$VM_ROOTFS_DEVICE" "$VM_MEMORY_MIB" "$VM_PARAMS" "$VM_9P_SHARE" "$VM_9P_TAG" <<'PYEOF'
 import json, sys
-out, kernel, rootfs, mem, params = sys.argv[1:6]
+out, kernel, rootfs, mem, params, share, tag = sys.argv[1:8]
 cfg = {
     "kernel": kernel,
     "params": params,
@@ -177,6 +187,12 @@ cfg = {
     # X-Kernel attaches the ext4 as a raw image disk (no GPT parser).
     "disks": [{"image": rootfs, "writable": False}],
 }
+if share:
+    # PROVISIONAL schema, not yet verified against this device's vm tool /
+    # virtmgr: the key name and entry shape must be confirmed by the on-device
+    # probe (runtime/xkernel/README.md, "9p workspace") before this is relied
+    # on. Without a share the config is byte-identical to the tmpfs build.
+    cfg["shared_folders"] = [{"path": share, "tag": tag}]
 json.dump(cfg, open(out, "w"), indent=2)
 print("wrote " + out)
 PYEOF
@@ -208,7 +224,9 @@ m = {
         "params": "$VM_PARAMS",
         "memoryMib": $VM_MEMORY_MIB,
         "rootWritable": False,
-        "writableTmpfs": ["/tmp", "/dev", "/dev/shm", "/root/.dsh", "/root/workspace"],
+        "writableTmpfs": ["/tmp", "/dev", "/dev/shm", "/root/.dsh"] + ([] if "$VM_9P_SHARE" else ["/root/workspace"]),
+        "workspace": ("9p tag=$VM_9P_TAG, host dir $VM_9P_SHARE (tmpfs fallback)" if "$VM_9P_SHARE"
+                      else "tmpfs 1536m, session-scoped"),
     },
     "vsock": {
         "transportContract": "after writing the request the client MUST NOT shutdown(SHUT_WR); read the response until the peer closes. Guest-kernel vsock drops in-flight data after a write-half-close (small responses race, large responses almost always lost); both servers close their side after responding, so half-close is never needed.",

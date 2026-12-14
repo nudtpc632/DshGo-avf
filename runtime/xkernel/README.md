@@ -16,12 +16,13 @@ every patch hash — the same contract as `runtime/patches/pins.json` for the
 engine. `build.sh` refuses to build when any committed input drifts from the
 lock; update the lock together with the input.
 
-- commit `4ae603f` (`agentos-dev`): the last commit before the Gunyah
-  protected-VM series; the AVF custom-VM path is a non-protected VM.
+- commit `6bae4093d` (`agentos-dev`): merge of !1611, the 9p dotl
+  file-operation surface — the 9p client feature set a live workspace share
+  needs. The AVF custom-VM path stays a non-protected VM.
 - `avf_defconfig`: full `.config` (olddefconfig-expanded from
   `qemu_crosvm_defconfig`), protected-VM features off (no MMIO guard / DICE /
   TEE), one raw virtio-blk root (`KFEAT_ROOT_BLOCK="vda"`), ns16550 console,
-  vsock on.
+  vsock on, virtio-9p client on (`KFEAT_FS_9P`, `KFEAT_DRIVER_VIRTIO_9P`).
 - `patches/0001-init-cmdline.patch`: honor `init=` from the kernel command
   line so the rootfs `/init` runs as PID 1. Temporary — drop it and update
   the lock once upstream grows the handoff.
@@ -52,3 +53,38 @@ AVF guest RAM base is 2 GiB: 3072 MiB ends at 5 GiB and boot panics in
 observed on pd2508). 2048 MiB keeps the guest at or below 4 GiB. The
 workspace tmpfs is sized accordingly (1536m). Restoring 3 GiB requires
 fixing X-Kernel's DMA32 allocation first.
+
+## 9p workspace (opt-in, pending device probe)
+
+With the 9p client enabled, the guest can mount a host directory as
+`/root/workspace` over virtio-9p: agent files are shared with the host live,
+no save/restore round trip. `runtime/vm/init` tries the 9p mount first (tag
+from `dsh.workspace_tag=` on the kernel cmdline, default `hostshare`) and
+falls back to the session tmpfs when no share is present — the same init
+still boots the microdroid mainline unchanged.
+
+Build opt-in:
+
+```bash
+VM_9P_SHARE=/data/local/tmp/dsh-workspace runtime/build-vm-image.sh
+# VM_9P_TAG=hostshare (default) — must match the share tag in vm-config.json
+```
+
+**Provisional:** the `shared_folders` entry emitted into `vm-config.json` is
+a placeholder schema. Whether this device's `vm` tool / virtmgr passes a 9p
+share through to a custom VM at all is unverified; the mainline rejection of
+9p was guest-side (microdroid has no 9p driver), not a documented VMM verdict.
+`VM_9P_SHARE` defaults to empty: no config change, no behavior change.
+
+On-device probe (pd2508, needs device access):
+
+1. Build with `VM_9P_SHARE` pointing at a device directory, push the ext4 /
+   kernel.bin / vm-config.json as usual, `vm run`.
+2. Console shows `workspace: 9p share tag=hostshare` → the share passed
+   through; verify a file created in the guest workspace appears in the host
+   directory and vice versa.
+3. Mount falls back to tmpfs → virtmgr ignored or rejected the share entry.
+   Check the device's `vm` tool config schema (`vm run --help`, virtmgr
+   vendor docs) and adjust the key; if the device virtmgr has no share
+   support for custom VMs, the 9p workspace needs a virtmgr-side change
+   first (coordinate with the device/maintainer side).
