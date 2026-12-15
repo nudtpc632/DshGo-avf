@@ -43,8 +43,8 @@ $BB grep -q ' /root/.dsh ' /proc/mounts 2>/dev/null || $BB mount -t tmpfs tmpfs 
 $BB chmod 700 /root/.dsh
 # The agent workspace lives on the ro root in the image; give it a writable
 # tmpfs sized to most of guest RAM (session-scoped, like /tmp; not persisted).
-# xkernel variant: guest RAM is 2048 MiB (DMA32 limit), workspace 1536m keeps
-# the tmpfs caps under guest RAM (#35: caps must not sum past RAM).
+# Keep the workspace cap at 1536m when raising guest RAM; changing it is a
+# separate memory-budget decision (#35: caps must not sum past RAM).
 $BB grep -q ' /root/workspace ' /proc/mounts 2>/dev/null ||
     $BB mount -t tmpfs -o size=1536m,mode=0755 tmpfs /root/workspace
 # Phone bridge.json is per-launch; the App restores it over vm-ctl at start.

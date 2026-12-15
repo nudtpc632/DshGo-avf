@@ -16,8 +16,10 @@ every patch hash — the same contract as `runtime/patches/pins.json` for the
 engine. `build.sh` refuses to build when any committed input drifts from the
 lock; update the lock together with the input.
 
-- commit `4ae603f` (`agentos-dev`): the last commit before the Gunyah
-  protected-VM series; the AVF custom-VM path is a non-protected VM.
+- commit `774e7a97e` (`agentos-dev`): includes the DMA32 allocator fix,
+  which searches free blocks below the DMA address bound. The AVF custom-VM
+  path remains a non-protected VM, with protected-VM features disabled by
+  `avf_defconfig`.
 - `avf_defconfig`: full `.config` (olddefconfig-expanded from
   `qemu_crosvm_defconfig`), protected-VM features off (no MMIO guard / DICE /
   TEE), one raw virtio-blk root (`KFEAT_ROOT_BLOCK="vda"`), ns16550 console,
@@ -44,11 +46,13 @@ XKERNEL_SRC=~/xk/x-kernel runtime/xkernel/build.sh   # reuse an existing checkou
 `runtime/build-vm-image.sh` calls this automatically and packs
 `kernel.bin` into `assets/runtime-avf/`.
 
-## Guest memory: 2048 MiB (not 3072)
+## Guest memory: 3072 MiB
 
-X-Kernel's DMA streaming pool needs pages below the 4 GiB DMA32 limit. The
-AVF guest RAM base is 2 GiB: 3072 MiB ends at 5 GiB and boot panics in
-`dma_alloc` before the root block device probes (`No block device found!`,
-observed on pd2508). 2048 MiB keeps the guest at or below 4 GiB. The
-workspace tmpfs is sized accordingly (1536m). Restoring 3 GiB requires
-fixing X-Kernel's DMA32 allocation first.
+The default guest memory is 3072 MiB. AVF RAM starts at 2 GiB, so its
+physical range reaches 5 GiB. The pinned X-Kernel searches for free blocks
+below the 4 GiB DMA32 bound instead of failing after choosing a high-address
+block, allowing the DMA pool and virtio-blk to initialize.
+
+The workspace tmpfs remains 1536m. Raising the guest memory does not change
+that limit. When overriding the kernel pin, retain the DMA32 fix or use
+2048 MiB with an older kernel.
