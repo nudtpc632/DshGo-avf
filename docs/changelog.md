@@ -15,7 +15,21 @@
 
 #### 验证情况
 
-主机（Windows，Flutter 3.50.3 / Dart 3.14.3）：`flutter analyze` 0 error / 0 warning（1780 info，其中 1779 条是 Flutter 3.50 对 `material.dart` 的弃用提示，上游同版本同样存在）；`check_docs_hygiene.py`、`l10n_merge.py --check`、`guide_sync.py --check`、`make_replay_viewer.py --check`、`tooling/check_runtime_bundle.py arm64` 全通过；PRoot rootfs 大小与 SHA-256 与 `manifest.json` 记录一致。`flutter test` 未取得绿色：`sqlite3 3.9.1` 的 native-assets hook 需要从 `release-assets.githubusercontent.com` 下载 `sqlite3.x64.windows.dll`，该域名在本机网络不可达（TCP 超时），属环境问题而非代码缺陷，Linux CI 为准。
+主机（Windows，Flutter 3.50.3 / Dart 3.14.3）：`flutter analyze` 0 error / 0 warning（1780 info，其中 1779 条是 Flutter 3.50 对 `material.dart` 的弃用提示，上游同版本同样存在）；`check_docs_hygiene.py`、`l10n_merge.py --check`、`guide_sync.py --check`、`make_replay_viewer.py --check`、`tooling/check_runtime_bundle.py arm64` 全通过；PRoot rootfs 大小与 SHA-256 与 `manifest.json` 记录一致。
+
+构建产物：`tooling/build-apk.sh --build-name 2.0.0-avf.1 --no-companion --no-star` 产出 `app-arm64-release.apk`（1,434,873,501 B，`versionCode 12171255`，`minSdk 26`，`arm64-v8a`）。签名仍是 `CN=Android Debug`（`apksigner verify` 通过，v2 scheme）——fork 没有发布用 keystore，装正式包需自行补 `app/android/key.properties`。
+
+`flutter test` 在 Windows 上默认会因为 `test/support/test_fonts.dart` 取 `/usr/share/fonts/noto-cjk`（Linux 路径）而全部加载失败；用 `DSH_TEST_FONT_DIR` 指向本机 Noto Sans CJK 目录即可正常跑。
+
+真机（GreatWall `pd2508`，Android 16 / SDK 36，arm64-v8a，userdebug，`adb` over `10.42.37.36:5555`，桌面窗口模式运行）：
+
+- **装与冷启**：卸载旧版后 `adb install -r -t` 125 s 装成；`am start -W` COLD，`TotalTime 376 ms`；`DshLaunch` 记录首帧 329 ms、`ready 666 ms`。
+- **引擎实际后端是 PRoot(tawcroot)，不是 AVF**：`dsh.log` 的 `launch method: tawcroot` 后跟 `libtawcroot.so -s -r .../runtime/rootfs ...`；应用数据里 `cache/proot-tmp/` 存在、`rootfs.version` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-55c158abc868`，与本地校验值一致。设备本身支持 AVF（`feature:android.software.virtualization_framework`、`/dev/kvm`、`/dev/vsock` 齐备），但 `init.svc.virtualizationservice` 未运行，AVF 分支本轮未被触发。
+- **首次启动**：`install verify 180 ms` / `install extract 16637 ms` / `runtime ready in 17s`，随后 `DSH is listening at http://127.0.0.1:3080`、`startup: prepare 26 ms, dsh 2975 ms`，两分钟后 `recorded its plugin set as the last good one`。
+- **首启引导全流程可见**：欢迎页（含匿名统计开关）→ 下载渠道（已指向本 fork）→ 使用模式 → 许可说明（fork 免责声明段在位）→ 精简模式 → 外观（浅色/深色/跟随系统 + 6 套配色）→ 权限（5 项默认未勾选，跳过可用）→ 连接 DeepSeek。
+- **停止 / 再启动**：引擎页「停止」弹确认框（「进行中的对话会中断，随时可以再启动。」），确认后 `node` / `tawcroot` 进程全部退出，日志 `DSH exited with code 0`，界面切到「已停止」且启动可用、停止/重启置灰。再点「启动」6 s 内就绪，`startup: prepare 6 ms, dsh 3531 ms`——rootfs 已就绪，没有重新解包。
+- **强杀冷启动**：`am force-stop` 后进程全清（含 `crosvm`），`am start -W` COLD `TotalTime 479 ms`，自动拉起引擎，`startup: app 313 ms, prepare 14 ms, dsh 3294 ms`、`launch: first frame 417 ms, engine 3662 ms`；logcat 无 `FATAL EXCEPTION`、无 `UnsatisfiedLinkError`。
+- **HTTP 与会话往返**：`adb forward tcp:13080 tcp:3080` 后本机 `curl` 命中 401 与 `Connect to this Host`（token 鉴权正常拦截，服务在听）；发一条消息后引擎 0.3 s 内回「还没有 DeepSeek API Key」并给出「去设置」入口，对话详情面板正常记录该轮为出错——本轮未配真实 API Key，只验到错误路径。
 
 ### English
 
@@ -28,7 +42,21 @@ Synced upstream `2.0.0` (`98ae8690`, 51 commits). Upstream's own notes are the `
 
 #### Testing
 
-Host (Windows, Flutter 3.50.3 / Dart 3.14.3): `flutter analyze` reports 0 errors and 0 warnings (1780 info, 1779 of them Flutter 3.50's `material.dart` deprecation notice, which upstream shows at the same version); `check_docs_hygiene.py`, `l10n_merge.py --check`, `guide_sync.py --check`, `make_replay_viewer.py --check` and `tooling/check_runtime_bundle.py arm64` all pass; the PRoot rootfs size and SHA-256 match `manifest.json`. `flutter test` did not go green: the `sqlite3 3.9.1` native-assets hook downloads `sqlite3.x64.windows.dll` from `release-assets.githubusercontent.com`, which is unreachable from this machine (TCP timeout). That is an environment problem, not a code defect; Linux CI is authoritative.
+Host (Windows, Flutter 3.50.3 / Dart 3.14.3): `flutter analyze` reports 0 errors and 0 warnings (1780 info, 1779 of them Flutter 3.50's `material.dart` deprecation notice, which upstream shows at the same version); `check_docs_hygiene.py`, `l10n_merge.py --check`, `guide_sync.py --check`, `make_replay_viewer.py --check` and `tooling/check_runtime_bundle.py arm64` all pass; the PRoot rootfs size and SHA-256 match `manifest.json`.
+
+Build output: `tooling/build-apk.sh --build-name 2.0.0-avf.1 --no-companion --no-star` produces `app-arm64-release.apk` (1,434,873,501 B, `versionCode 12171255`, `minSdk 26`, `arm64-v8a`). It is still signed with `CN=Android Debug` (`apksigner verify` passes, v2 scheme) — the fork has no release keystore, so a properly signed build needs your own `app/android/key.properties`.
+
+On Windows `flutter test` fails to load every file by default, because `test/support/test_fonts.dart` looks for fonts under `/usr/share/fonts/noto-cjk` (a Linux path); pointing `DSH_TEST_FONT_DIR` at a local Noto Sans CJK directory makes the suite run.
+
+Device test (GreatWall `pd2508`, Android 16 / SDK 36, arm64-v8a, userdebug, `adb` over `10.42.37.36:5555`, running as a desktop window):
+
+- **Install and cold start**: after uninstalling the old build, `adb install -r -t` took 125 s; `am start -W` reports COLD with `TotalTime 376 ms`, and `DshLaunch` logs a 329 ms first frame and `ready 666 ms`.
+- **The engine actually ran on PRoot (tawcroot), not AVF**: `dsh.log` shows `launch method: tawcroot` followed by `libtawcroot.so -s -r .../runtime/rootfs ...`; the app data holds `cache/proot-tmp/` and a `rootfs.version` of `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-55c158abc868`, matching the locally verified value. The device does support AVF (`feature:android.software.virtualization_framework`, `/dev/kvm`, `/dev/vsock` are all present), but `init.svc.virtualizationservice` is not running, so the AVF branch was not exercised this round.
+- **First launch**: `install verify 180 ms` / `install extract 16637 ms` / `runtime ready in 17s`, then `DSH is listening at http://127.0.0.1:3080` and `startup: prepare 26 ms, dsh 2975 ms`, and two minutes later `recorded its plugin set as the last good one`.
+- **Onboarding completed end to end**: welcome (with the anonymous-stats toggle) → download channel (already pointing at this fork) → usage mode → license notice (the fork disclaimer section is present) → lite mode → appearance (light/dark/follow system plus 6 palettes) → permissions (5 items unchecked by default, skip available) → connect DeepSeek.
+- **Stop and restart**: Stop in the engine sheet raises a confirmation ("进行中的对话会中断，随时可以再启动。"); after confirming, every `node` / `tawcroot` process is gone, the log ends with `DSH exited with code 0`, and the sheet switches to "已停止" with Start enabled and Stop/Restart greyed out. Starting again is ready within 6 s with `startup: prepare 6 ms, dsh 3531 ms` — the rootfs was already unpacked, so nothing was extracted again.
+- **Force-stop cold start**: after `am force-stop` all processes are gone (including `crosvm`); `am start -W` reports COLD with `TotalTime 479 ms` and the engine comes up automatically with `startup: app 313 ms, prepare 14 ms, dsh 3294 ms` and `launch: first frame 417 ms, engine 3662 ms`; logcat shows no `FATAL EXCEPTION` and no `UnsatisfiedLinkError`.
+- **HTTP and a real message round trip**: after `adb forward tcp:13080 tcp:3080`, a local `curl` gets 401 with `Connect to this Host` (token auth gating correctly, service listening); sending a message gets "还没有 DeepSeek API Key" back from the engine in 0.3 s with a "去设置" action, and the turn detail panel records it as an error — no real API key was configured, so only the error path is covered here.
 
 ## 2.0.0 · 2026-12-16
 
