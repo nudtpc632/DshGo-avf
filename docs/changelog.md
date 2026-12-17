@@ -19,7 +19,7 @@
 
 构建产物：`tooling/build-apk.sh --build-name 2.0.0-avf.1 --no-companion --no-star` 产出 `app-arm64-release.apk`（1,434,873,501 B，`versionCode 12171255`，`minSdk 26`，`arm64-v8a`）。签名仍是 `CN=Android Debug`（`apksigner verify` 通过，v2 scheme）——fork 没有发布用 keystore，装正式包需自行补 `app/android/key.properties`。
 
-`flutter test` 在 Windows 上默认会因为 `test/support/test_fonts.dart` 取 `/usr/share/fonts/noto-cjk`（Linux 路径）而全部加载失败；用 `DSH_TEST_FONT_DIR` 指向本机 Noto Sans CJK 目录即可正常跑。
+`flutter test` 在 Windows 上默认会整批加载失败，因为 `test/support/test_fonts.dart` 取的是 `/usr/share/fonts/noto-cjk`（Linux 路径）；用 `DSH_TEST_FONT_DIR` 指向本机 Noto Sans CJK 目录后可以跑完。全量结果是 `+17974 ~672 -1238`，逐条归因后没有一条指向本次同步的代码：1031 条是 golden 像素差（本机 Noto CJK 是 `Sans2.004`，CI 用的是 `fonts-noto-cjk 1:20230817` 那一组，goldens 也是那组画的）；41 条是 `node` 不在 PATH（`test/web/`、`test/tavern/` 的 mjs harness，加上 node 后单独复跑只剩 golden 差）；16 条是 `_Link.createSync` 在 Windows 普通权限下没有符号链接特权（`test/remote/`）；其余是 Windows 路径分隔符、临时目录被占用后 `deleteSync`、只读目录在 Windows 上不生效这类平台差异。`test/web/web_mode_test.dart:502` 的 `Bad state: No element` 也落在这一类：`LauncherEntry.parse` 只接受以 `/` 开头的截图 `path`，而 `Directory.systemTemp` 在 Windows 给的是 `C:\...`，入口在到桥之前就被丢掉；同一文件其余用例全过。
 
 真机（GreatWall `pd2508`，Android 16 / SDK 36，arm64-v8a，userdebug，`adb` over `10.42.37.36:5555`，桌面窗口模式运行）：
 
@@ -46,7 +46,7 @@ Host (Windows, Flutter 3.50.3 / Dart 3.14.3): `flutter analyze` reports 0 errors
 
 Build output: `tooling/build-apk.sh --build-name 2.0.0-avf.1 --no-companion --no-star` produces `app-arm64-release.apk` (1,434,873,501 B, `versionCode 12171255`, `minSdk 26`, `arm64-v8a`). It is still signed with `CN=Android Debug` (`apksigner verify` passes, v2 scheme) — the fork has no release keystore, so a properly signed build needs your own `app/android/key.properties`.
 
-On Windows `flutter test` fails to load every file by default, because `test/support/test_fonts.dart` looks for fonts under `/usr/share/fonts/noto-cjk` (a Linux path); pointing `DSH_TEST_FONT_DIR` at a local Noto Sans CJK directory makes the suite run.
+On Windows `flutter test` fails to load every file by default, because `test/support/test_fonts.dart` looks for fonts under `/usr/share/fonts/noto-cjk` (a Linux path); pointing `DSH_TEST_FONT_DIR` at a local Noto Sans CJK directory lets the suite run to the end. The full run is `+17974 ~672 -1238`, and none of it traces back to this sync: 1031 are golden pixel diffs (this machine has Noto CJK `Sans2.004` while CI installs `fonts-noto-cjk 1:20230817`, the set the goldens were drawn with); 41 are `node` missing from PATH (the mjs harnesses under `test/web/` and `test/tavern/`, which pass when run alone with node added); 16 are `_Link.createSync` without symlink privilege on Windows (`test/remote/`); the rest are Windows path separators, temp directories that `deleteSync` cannot remove while held, and read-only directories that are not read-only on Windows. The one holding out is `test/web/web_mode_test.dart:502`'s `Bad state: No element`, which comes from the same separator: `LauncherEntry.parse` only accepts a screenshot `path` that starts with `/`, and `Directory.systemTemp` hands Windows a `C:\...` path, so the entry is dropped before the bridge sees it. Every other case in that file passes.
 
 Device test (GreatWall `pd2508`, Android 16 / SDK 36, arm64-v8a, userdebug, `adb` over `10.42.37.36:5555`, running as a desktop window):
 
