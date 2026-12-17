@@ -2,6 +2,34 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 2.0.0-avf.1 · 2026-12-17
+
+### 中文
+
+同步上游 `2.0.0`（`98ae8690`，51 个提交）。上游内容见下方 `2.0.0` 全量说明，这里只记 fork 侧的差异与验证。
+
+- **fork 定制全部保留**：AVF 后端（`runtime/avf/*.kt`、`runtime/vm/`、vsock JNI 构建门禁）、自更新本仓库源、noproot 首启直走 AVF、`tooling/check_apk_jni.py` / `check_runtime_bundle.py`、`docs/design/avf-*.md` 六篇设计文档、Windows 构建说明。`runtime/patches/` 与上游逐字一致。
+- **上游 `InitialProbe` 改造与 fork AVF 判断合并**：`RuntimeController` 的第一次探测现在跑在上游的 `worker.execute { ... finally { initialProbe.complete() } }` 里，AVF-aware 的 `ready` 判断嵌在其中；`RuntimePlugin` 保留 `setAvfEngine` 分支并改用上游的 `ensureController()`。
+- **引擎 DSH `0.3.0-rc.2` / Android runtime `r17` / Node `24.22.3`**：PRoot rootfs 由 GitHub Actions 的 `Runtime` workflow 在 Linux 上构建；AVF ext4 镜像由新增的 `VM image` workflow 构建（此前 fork 缺这条流水线，只能靠本机 WSL，而本轮构建机没有 WSL）。
+- `app/lib/l10n/gen/` 保持不追踪（#58 阶段 A），l10n 由 103 parts / 10920 keys 重新生成。
+
+#### 验证情况
+
+主机（Windows，Flutter 3.50.3 / Dart 3.14.3）：`flutter analyze` 0 error / 0 warning（1780 info，其中 1779 条是 Flutter 3.50 对 `material.dart` 的弃用提示，上游同版本同样存在）；`check_docs_hygiene.py`、`l10n_merge.py --check`、`guide_sync.py --check`、`make_replay_viewer.py --check`、`tooling/check_runtime_bundle.py arm64` 全通过；PRoot rootfs 大小与 SHA-256 与 `manifest.json` 记录一致。`flutter test` 未取得绿色：`sqlite3 3.9.1` 的 native-assets hook 需要从 `release-assets.githubusercontent.com` 下载 `sqlite3.x64.windows.dll`，该域名在本机网络不可达（TCP 超时），属环境问题而非代码缺陷，Linux CI 为准。
+
+### English
+
+Synced upstream `2.0.0` (`98ae8690`, 51 commits). Upstream's own notes are the `2.0.0` section below; this section only records the fork-side differences and what was verified.
+
+- **Every fork customization kept**: the AVF backend (`runtime/avf/*.kt`, `runtime/vm/`, the vsock JNI build gate), self-update from this repository, noproot starting straight into AVF, `tooling/check_apk_jni.py` / `check_runtime_bundle.py`, the six `docs/design/avf-*.md` documents, and the Windows build guide. `runtime/patches/` is byte-identical to upstream.
+- **Upstream's `InitialProbe` rework merged with the fork's AVF check**: the first probe in `RuntimeController` now runs inside upstream's `worker.execute { ... finally { initialProbe.complete() } }`, with the AVF-aware `ready` decision nested in it; `RuntimePlugin` keeps the `setAvfEngine` branch and uses upstream's `ensureController()`.
+- **Engine DSH `0.3.0-rc.2` / Android runtime `r17` / Node `24.22.3`**: the PRoot rootfs comes from the `Runtime` workflow on a Linux runner, and the AVF ext4 image from a new `VM image` workflow (the fork had no such pipeline and could otherwise only use a local WSL, which this build machine does not have).
+- `app/lib/l10n/gen/` stays untracked (#58 phase A); l10n is regenerated from 103 parts / 10920 keys.
+
+#### Testing
+
+Host (Windows, Flutter 3.50.3 / Dart 3.14.3): `flutter analyze` reports 0 errors and 0 warnings (1780 info, 1779 of them Flutter 3.50's `material.dart` deprecation notice, which upstream shows at the same version); `check_docs_hygiene.py`, `l10n_merge.py --check`, `guide_sync.py --check`, `make_replay_viewer.py --check` and `tooling/check_runtime_bundle.py arm64` all pass; the PRoot rootfs size and SHA-256 match `manifest.json`. `flutter test` did not go green: the `sqlite3 3.9.1` native-assets hook downloads `sqlite3.x64.windows.dll` from `release-assets.githubusercontent.com`, which is unreachable from this machine (TCP timeout). That is an environment problem, not a code defect; Linux CI is authoritative.
+
 ## 2.0.0 · 2026-12-16
 
 ### 中文
