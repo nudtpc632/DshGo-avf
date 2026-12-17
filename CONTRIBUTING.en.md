@@ -74,7 +74,7 @@ On a PR the Flutter tests run as bundles, one per directory (`app/tool/bundle_te
 
 The SDK type check requires its TypeScript development dependency. That test is skipped when TypeScript is not installed. Review the output and distinguish a skip from a pass. See [SDK maintenance](sdk/plugin-kit/README.en.md) for generator and synchronization steps.
 
-**Interface text:** edit the Chinese and English ARB files in `app/lib/l10n/parts/`, then generate and check:
+**Interface text:** edit the Chinese and English ARB files in `app/lib/l10n/parts/`, then generate and check. `app/lib/l10n/gen/` is a build output and is not tracked: `flutter pub get` and every build recreate it, so a clean `git status` after generating is expected:
 
 ```bash
 python3 app/tool/l10n_merge.py
