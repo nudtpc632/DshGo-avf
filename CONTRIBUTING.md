@@ -74,7 +74,7 @@ PR 上的 Flutter 测试按目录打包运行（`app/tool/bundle_tests.py`）：
 
 SDK 的类型检查需要开发依赖 TypeScript；未安装时，相应测试会跳过。请检查测试输出，不能将跳过写成通过。生成器与同步顺序见 [SDK 维护说明](sdk/plugin-kit/README.md)。
 
-**界面文案：** 修改 `app/lib/l10n/parts/` 的中英文 ARB，再生成并检查：
+**界面文案：** 修改 `app/lib/l10n/parts/` 的中英文 ARB，再生成并检查。`app/lib/l10n/gen/` 是生成产物、不入库，`flutter pub get` 和构建都会重建它，所以生成后 `git status` 干净是预期的：
 
 ```bash
 python3 app/tool/l10n_merge.py

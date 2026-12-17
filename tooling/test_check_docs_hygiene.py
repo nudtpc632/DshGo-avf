@@ -81,8 +81,8 @@ class DocsHygieneTest(_TempRepoMixin, unittest.TestCase):
             "```sh\n"
             "# Inside code fence: [fake](nope.md) `runtime/nope.dart`\n"
             "```\n"
-            "- Ignored: `app/build/out`, `app/android/key.properties`, `docs/_wip/`, "
-            "`app/assets/skills/*`, `packages/<pkg>`, `[code](not-a-link.md)`\n"
+            "- Ignored: `app/build/out`, `app/android/key.properties`, `app/lib/l10n/gen/`, "
+            "`docs/_wip/`, `app/assets/skills/*`, `packages/<pkg>`, `[code](not-a-link.md)`\n"
             "- External: [site](https://example.com/x.md) and [anchor](#section)\n"
         ))
         vs = hygiene.check_entry_links(root)

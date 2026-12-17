@@ -207,11 +207,12 @@ jobs:
           restore-keys: |
             pub-cache-${{ runner.os }}-${{ runner.arch }}-${{ env.FLUTTER_VERSION }}-
       - run: flutter pub get --enforce-lockfile
-      - name: Analyze, and generated localization matches its source
+      - name: Analyze, and merged localizations match their parts
         run: |
           flutter analyze --no-pub
           python3 tool/l10n_merge.py
-          git diff --exit-code -- lib/l10n
+          # lib/l10n/gen is a build output (gitignored), so only the sources are compared.
+          git diff --exit-code -- lib/l10n/parts lib/l10n/app_zh.arb lib/l10n/app_en.arb
       # Her stage's own contracts: render budget, the float window (stage.js run against
       # fake device boundaries), and the model replay, whose adapt checker runs on this job's Dart.
       - name: Companion stage contracts
