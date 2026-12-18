@@ -21,7 +21,7 @@ Permanent user environment: `JAVA_HOME`, `ANDROID_SDK_ROOT`/`ANDROID_HOME`, `FLU
 
 ### 1.2 WSL2 + Ubuntu 24.04
 
-The VM image (`runtime/build-vm-image.sh`) builds only on Linux x86_64 (fakeroot + mkfs.ext4 + aarch64 cross-compilation).
+The VM image (`runtime/build-vm-image.sh`) builds only on Linux x86_64 (fakeroot + mkfs.ext4 + aarch64 cross-compilation). If you would rather not install WSL locally, run the VM image workflow (`gh workflow run vm-image.yml`) and unpack the `vm-image-arm64-v8a` artifact into `runtime/out-vm/`.
 
 ```powershell
 # Elevated feature enable (one reboot required)
