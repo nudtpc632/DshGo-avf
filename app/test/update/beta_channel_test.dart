@@ -20,6 +20,7 @@ const _token = 'dshc_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG';
 const _auth = 'Bearer $_token';
 const _feed = 'https://go.chimneys.ai/beta/update.json';
 const _api = 'https://api.github.com/repos/nudtpc632/DshGo-avf/releases/latest';
+const _gitee = 'https://gitee.com/api/v5/repos/openkylin/dsh-go-avf/releases/latest';
 const _apk = 'dsh-go-1.2.0-arm64.apk';
 const _betaApk = 'https://go.chimneys.ai/beta/1.2.0/$_apk';
 const _githubApk = 'https://github.com/nudtpc632/DshGo-avf/releases/download/v1.2.0/$_apk';
@@ -170,14 +171,14 @@ void main() {
       for (final route in <Route?>[(_, _) => textResponse('Unauthorized', status: 401), null]) {
         var http = FakeHttp({_feed: ?route, _dlFeed: (_, _) => textResponse(fixture('update.json'))});
         var result = await UpdateChecker(http: http, sources: sources).check();
-        expect(http.urls, [_feed, _dlFeed, _githubFeed, _api]);
+        expect(http.urls, [_feed, _dlFeed, _githubFeed, _api, _gitee]);
         expect((result as CheckFound).endpoint.id, 'feed');
         _expectTokenOnlyOnChannel(http);
 
         http = FakeHttp({_feed: ?route, _api: (_, _) => textResponse(fixture('github_release.json'))});
         result = await UpdateChecker(http: http, sources: sources).check();
         expect(http.urls.first, _feed);
-        expect(http.urls.last, _api);
+        expect(http.urls, [_feed, _dlFeed, _githubFeed, _api, _gitee]);
         expect((result as CheckFound).endpoint.id, 'api');
         _expectTokenOnlyOnChannel(http);
       }
@@ -270,7 +271,7 @@ void main() {
       expect(c.read(appUpdateProvider).source, 'go.chimneys.ai');
       await controller.install();
       expect(installer.calls, containsAllInOrder(['inspect', 'install']));
-      expect(http.urls, [_feed, _dlFeed, _githubFeed, _api, _betaApk]);
+      expect(http.urls, [_feed, _dlFeed, _githubFeed, _api, _gitee, _betaApk]);
       _expectTokenOnlyOnChannel(http);
     });
 

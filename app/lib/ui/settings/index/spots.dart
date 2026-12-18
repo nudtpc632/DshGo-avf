@@ -2,7 +2,7 @@
 // person may look for, in one table. A row takes its title from here (the
 // `spot:` of SettingsTile and friends), so the page and the index can't drift
 // apart; search, page links (`dshgo://open/<id>`) and the guide's paths all
-// read the same entries. docs/design/settings-ia.md §4.5.
+// read the same entries.
 //
 // Pure data: no page widgets here (they are in settings_pages.dart), so any
 // row can import it.
@@ -46,7 +46,13 @@ enum SpotCondition {
   animationsOn,
 
   /// Only in builds that come with a Workshop.
-  workshopBuilt;
+  workshopBuilt,
+
+  /// Only while 精简模式 hasn't put the pet away.
+  petsShown,
+
+  /// Only while 精简模式 hasn't put 社区 away.
+  communityShown;
 
   String label(L10n l10n) => switch (this) {
     localHost => l10n.searchNeedsLocal,
@@ -56,6 +62,7 @@ enum SpotCondition {
     openChat => l10n.searchNeedsChat,
     animationsOn => l10n.searchNeedsAnimations,
     workshopBuilt => l10n.searchNeedsWorkshop,
+    petsShown || communityShown => l10n.searchNeedsSlimShown,
   };
 }
 
@@ -63,6 +70,7 @@ enum SpotCondition {
 enum SettingsPageId {
   hub,
   models,
+  agentChannels,
   permission,
   personalization,
   replyPrefs,
@@ -370,7 +378,7 @@ const pluginFormPrefix = 'plugin:';
 
 // ── Pages ────────────────────────────────────────────────────────────────────
 
-// The hub's groups, by intent (docs/design/settings-ia.md §4.2).
+// The hub's groups, by intent.
 String _ai(L10n l) => l.hubGroupAi;
 String _abilities(L10n l) => l.hubGroupCapabilities;
 String _look(L10n l) => l.hubSettingsAppearance;
@@ -388,6 +396,15 @@ final _pages = <SettingsPageMeta>[
     keywords: (l) => l.searchKwModels,
     freq: Freq.medium,
     links: const ['models'],
+  ),
+  // Agents' official sign-in or a channel (ModelChannelsPage); reached from
+  // the Agents row and search, no row of its own on the hub.
+  SettingsPageMeta(
+    SettingsPageId.agentChannels,
+    title: (l) => l.modelChannelsTitle,
+    keywords: (l) => l.searchKwAgentChannels,
+    links: const ['agent-channels'],
+    row: false,
   ),
   SettingsPageMeta(
     SettingsPageId.permission,
@@ -528,6 +545,7 @@ final _pages = <SettingsPageMeta>[
     ohosKeywords: (l) => l.harmonyKwPets,
     freq: Freq.medium,
     links: const ['pets'],
+    condition: SpotCondition.petsShown,
   ),
   // 通用
   SettingsPageMeta(
@@ -725,6 +743,17 @@ abstract final class Spots {
     group: _help,
     title: (l) => l.hubSettingsCommunity,
     keywords: (l) => l.searchKwCommunity,
+    condition: SpotCondition.communityShown,
+  );
+
+  // The agents the Host can run (AgentsPage); a row of the hub, not an
+  // indexed page: its rows are whatever the Host has.
+  static final agents = SettingSpot(
+    'agents',
+    page: SettingsPageId.hub,
+    group: _ai,
+    title: (l) => l.agentsTitle,
+    keywords: (l) => l.searchKwAgents,
   );
 
   // 模型.
@@ -925,6 +954,13 @@ abstract final class Spots {
     androidOnly: true,
     iosToo: true,
   );
+  static final petOverlayFade = SettingSpot(
+    'pet-overlay-fade',
+    page: SettingsPageId.pets,
+    title: (l) => l.botsPetFadeIdle,
+    keywords: (l) => l.searchKwPetFade,
+    androidOnly: true,
+  );
   static final petOverlayShows = SettingSpot(
     'pet-overlay-shows',
     page: SettingsPageId.pets,
@@ -954,6 +990,13 @@ abstract final class Spots {
   );
 
   // 界面.
+  static final slimMode = SettingSpot(
+    'slim-mode',
+    page: SettingsPageId.interface,
+    title: (l) => l.slimTitle,
+    keywords: (l) => l.searchKwSlimMode,
+    link: 'slim-mode',
+  );
   static final uiMode = SettingSpot(
     'ui-mode',
     page: SettingsPageId.interface,
@@ -1248,6 +1291,12 @@ abstract final class Spots {
   );
 
   // 远程主机.
+  static final pairComputer = SettingSpot(
+    'pair-computer',
+    page: SettingsPageId.remote,
+    title: (l) => l.computerPairEntry,
+    keywords: (l) => l.searchKwPairComputer,
+  );
   static final addSshHost = SettingSpot(
     'add-ssh-host',
     page: SettingsPageId.remote,
@@ -1340,6 +1389,7 @@ final _rows = <SettingSpot>[
   Spots.language,
   Spots.askAi,
   Spots.community,
+  Spots.agents,
   Spots.addProvider,
   Spots.permissionCurrent,
   Spots.permissionDefault,
@@ -1366,10 +1416,12 @@ final _rows = <SettingSpot>[
   Spots.petQuiet,
   Spots.petOutsideApp,
   Spots.petDisplayWhen,
+  Spots.petOverlayFade,
   Spots.petOverlayShows,
   Spots.petOverlayFraming,
   Spots.petMake,
   Spots.workshop,
+  Spots.slimMode,
   Spots.uiMode,
   Spots.hardwareEnterSends,
   Spots.chatSuggestions,
@@ -1412,6 +1464,7 @@ final _rows = <SettingSpot>[
   Spots.openDocumentsUi,
   Spots.engineReset,
   Spots.engineUninstall,
+  Spots.pairComputer,
   Spots.addSshHost,
   Spots.remoteAutoConnect,
   Spots.remoteCompactHistory,

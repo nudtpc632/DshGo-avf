@@ -25,6 +25,7 @@ import '../../companion/companion_float.dart' show companionPackNameProvider;
 import '../../feel/feel.dart';
 import '../../state/companion_agent_state.dart';
 import '../../state/companion_appearance_state.dart';
+import '../../companion/companion_hive.dart';
 import '../../companion/companion_initiative.dart';
 import '../../companion/companion_initiative_owner.dart';
 import '../../companion/companion_memory.dart';
@@ -77,6 +78,7 @@ import '../chat/render/markdown_image.dart' show MarkdownImageScope;
 import '../chat/voice/voice_controller.dart';
 import '../common/app_dialog.dart';
 import '../common/app_sheet.dart';
+import '../common/brief_notice.dart';
 import '../common/discard_guard.dart';
 import '../common/empty_view.dart';
 import '../common/fade_in.dart';
@@ -100,10 +102,13 @@ import 'companion_backdrop.dart';
 import 'companion_chrome.dart';
 import 'companion_assistant_settings.dart';
 import 'companion_draft_inputs.dart';
+import 'companion_hive_card.dart';
+import 'companion_hive_helpers.dart';
 import 'companion_receipt_inputs.dart';
 import 'companion_log.dart';
 import 'companion_memory_page.dart';
 import 'companion_memory_model_dialog.dart';
+import 'companion_mind_sheet.dart';
 import 'companion_notices_page.dart';
 import 'companion_persona_page.dart';
 import 'companion_room_panel.dart';
@@ -118,7 +123,7 @@ import 'companion_tasks_page.dart';
 import '../../companion/social/social_models.dart';
 import 'social/porch_page.dart';
 import 'social/porch_sheets.dart';
-import 'social/porch_style.dart' show showSocialFailure;
+import 'social/porch_style.dart' show socialFailureText;
 import 'social/postcard.dart';
 
 /// The person removed her pack: the one inside the app waits to be asked for.
@@ -197,7 +202,7 @@ class CompanionPage extends ConsumerStatefulWidget {
 }
 
 class _CompanionPageState extends ConsumerState<CompanionPage>
-    implements CompanionInitiativeRoom, CompanionAgentRoomUi, CompanionFallbackUi {
+    implements CompanionInitiativeRoom, CompanionAgentRoomUi, CompanionFallbackUi, CompanionTellingUi {
   void _update(VoidCallback change) => setState(change);
 
   late final _stage = widget.stageController ?? CompanionStageController();
@@ -285,11 +290,12 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
 
   /// What is under the open log (her input, a question of her host's), as laid out.
   double _bottomHeight = _composerRoom;
-  ({(CompanionMemoryStore, int, int, String?, String) key, List<CompanionLogEntry> entries})? _savedLightLog;
+  ({(CompanionMemoryStore, int, int, String?, String, String?) key, List<CompanionLogEntry> entries})? _savedLightLog;
   ({
     (CompanionMemoryStore, int, int, String?, String, String, int, HostRef, Object, bool) key,
     List<({String id, DateTime at, String text})> lines,
   })? _savedScreenLines;
+  ({(ChatController, int, SessionLogEvent?, SessionLogEvent?) key, Set<String> ids})? _savedHostScreenLineIds;
 
   /// What she's doing in her corner (the stage's word for it).
   String _home = 'idle';
@@ -509,10 +515,15 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     _mapHandoff = CompanionMapHandoff(ref.read(companionMapsProvider));
     // Anonymous usage statistics: the room was opened once more.
     ref.read(usageStatsProvider.notifier).count(UsageCount.room);
-    // A trip that fell through after she left: say why, and she is home again.
+    // Say whether a visit has paused or failed before acknowledging the notice.
     ref.listenManual(companionSocialProvider.select((s) => s.visitFailure), (_, failure) {
       if (failure == null || !mounted) return;
-      showSocialFailure(_themedContext ?? context, failure);
+      final social = ref.read(companionSocialProvider);
+      final paused = failure == SocialFailure.visitFailed && social.outing != null && social.hasRetryableVisits;
+      showBriefNotice(
+        _themedContext ?? context,
+        paused ? context.l10n.porchVisitStalled : socialFailureText(context.l10n, failure),
+      );
       ref.read(companionSocialProvider.notifier).acknowledgeHomecoming();
     });
     _initiative = ref.read(companionInitiativeProvider);
@@ -554,6 +565,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     _voice = VoiceInputController(
       input: _input,
       bridge: ref.read(voiceBridgeProvider),
+      allowRemote: (client) => mounted && ref.read(voiceSettingsProvider.notifier).allowsRemote(client),
       mode: () => ref.read(voiceSettingsProvider.notifier).ready(),
       cloud: (mode) => ref.read(voiceCloudProvider)(mode),
       cloudLikely: () => ref.read(voiceCloudLikelyProvider)(),
@@ -864,6 +876,36 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   @override
   void hideFollowup(String ticketId) => _hideMemoryFollowup(ticketId);
 
+  /// The room in the hive she speaks of, as a card under her words; and, over her open log,
+  /// what she just said of one (her bubble is put away there).
+  String? _hiveRoom;
+  String? _hiveLine;
+
+  @override
+  bool get canTell {
+    final view = _initiativeView();
+    return view.visible &&
+        view.resumed &&
+        _attachment.isAttached &&
+        !_sending &&
+        !_running &&
+        !_needsAttention &&
+        !_voice.active &&
+        _ttsPending.isEmpty &&
+        _input.text.trim().isEmpty &&
+        (_bubble == null || _logOpen);
+  }
+
+  @override
+  Future<bool> tell(CompanionTelling telling) async {
+    if (!canTell) return false;
+    _stage.command('emotion', {'name': telling.emotion, 'hold': 2600});
+    _stage.command('action', {'name': telling.emotion == 'happy' ? 'hop' : 'nodSmall'});
+    _say(telling.text);
+    _hiveLine = telling.text;
+    return true;
+  }
+
   // ── Stage events ─────────────────────────────────────────────────────────
 
   void _onReady() {
@@ -1009,6 +1051,21 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       _stage.command('emotion', {'name': 'happy', 'hold': 3600});
       _stage.command('action', {'name': 'hop'});
       _say(l10n.companionGreetEasterEgg);
+      return;
+    }
+    if (easterEgg.takeWorkshopEcho(now: now) case final echo?) {
+      _stage.command('emotion', {'name': 'happy', 'hold': 3800});
+      _stage.command('action', {'name': 'hop'});
+      _say(switch (echo.kind) {
+        WorkshopMilestoneKind.likes =>
+          echo.topWorkTitle != null
+              ? l10n.companionGreetWorkshopLikesWork(echo.topWorkTitle!, echo.total)
+              : l10n.companionGreetWorkshopLikes(echo.total),
+        WorkshopMilestoneKind.downloads =>
+          echo.topWorkTitle != null
+              ? l10n.companionGreetWorkshopDownloadsWork(echo.topWorkTitle!, echo.total)
+              : l10n.companionGreetWorkshopDownloads(echo.total),
+      });
       return;
     }
     easterEgg.syncAmbientBadges(now: now, hasCompanion: true);
@@ -1438,7 +1495,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     final store = _store;
     if (store == null || !await companionAdaptAuto()) return;
     // Nothing to ask with: the menu says how to get it.
-    if (ref.read(settingsProvider).apiKey.trim().isEmpty) return;
+    if (!ref.read(settingsProvider).companionMind.configured) return;
     final fingerprint = await companionMocFingerprint(store.pack, probe) ?? probe.moc;
     if (await companionAdaptTried(fingerprint)) return;
     // Nothing goes out on its own until the person has said yes once.
@@ -1485,8 +1542,8 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     final probe = _probe;
     if (store == null || probe == null || _adapting) return;
     final l10n = context.l10n;
-    final key = ref.read(settingsProvider).apiKey.trim();
-    if (key.isEmpty) {
+    final mind = ref.read(settingsProvider).companionMind;
+    if (!mind.configured) {
       _say(l10n.companionAdaptNoKey);
       return;
     }
@@ -1497,7 +1554,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     try {
       final adapter = await companionAdaptAsk(
         client: client,
-        apiKey: key,
+        mind: mind,
         probe: probe,
         note: note,
         current: probe.adapted ? await companionAdapterRead(store.pack) : null,
@@ -1527,9 +1584,8 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       if (!mounted) return;
       _stage.command('mood', {'mood': 'idle'});
       _say(switch (error) {
-        CompanionLightError(failure: CompanionLightFailure.noKey) => l10n.companionAdaptNoKey,
-        CompanionLightError(failure: CompanionLightFailure.badKey) => l10n.companionLightBadKey,
-        CompanionLightError(failure: CompanionLightFailure.busy) => l10n.companionLightBusy,
+        CompanionLightError(:final failure) =>
+          companionLightFailureText(l10n, failure, mind) ?? l10n.companionAdaptFailed(l10n.companionAdaptNetwork),
         CompanionAdaptError(reason: 'empty') => l10n.companionAdaptFailed(l10n.companionAdaptEmpty),
         CompanionAdaptError() => l10n.companionAdaptFailed(l10n.companionAdaptUnreadable),
         _ => l10n.companionAdaptFailed(l10n.companionAdaptNetwork),
@@ -2108,13 +2164,13 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     final persona = ref.read(companionPersonaProvider);
     final name = ref.read(companionNameProvider) ?? _character.name;
     final locale = context.l10n.localeName;
-    final apiKey = ref.read(settingsProvider).apiKey.trim();
-    if (apiKey.isEmpty) return;
+    final mind = ref.read(settingsProvider).companionMind;
+    if (!mind.configured) return;
     final client = ref.read(companionLightClientProvider)();
     try {
       final written = await companionLinesWrite(
         client: client,
-        apiKey: apiKey,
+        mind: mind,
         character: character,
         fingerprint: fingerprint,
         persona: companionPersonaPart(
@@ -2208,6 +2264,9 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       final identity = await store.characterIdentity();
       if (!mounted) return;
       setState(() {
+        // A report still waiting is the one who left's: never told under the next one's name.
+        _homecomingId = ref.read(companionSocialProvider).homecoming?.id ?? _homecomingId;
+        _homecomingLine = null;
         _setCharacter(identity.character, identity.key);
         _failure = null;
         _stageRun++;
@@ -2752,9 +2811,9 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       CompanionHostError(hostFailure: CompanionHostFailure.disconnected) => l10n.companionNotConnectedTryLight,
       CompanionHostError(hostFailure: CompanionHostFailure.modelUnavailable) => l10n.companionHostModelUnavailable,
       CompanionHostError(hostFailure: CompanionHostFailure.unavailable) => l10n.companionHostUnavailable,
-      CompanionLightError(failure: CompanionLightFailure.noKey) => l10n.companionLightNoKey,
-      CompanionLightError(failure: CompanionLightFailure.badKey) => l10n.companionLightBadKey,
-      CompanionLightError(failure: CompanionLightFailure.busy) => l10n.companionLightBusy,
+      CompanionLightError(:final failure) =>
+        companionLightFailureText(l10n, failure, ref.read(settingsProvider).companionMind) ??
+            l10n.companionSendFailed,
       DshRemoteException(code: 'companion/agent-retry-closed') => l10n.companionAgentRetryClosed,
       DshRemoteException(code: 'companion/phone-run-stopped') => l10n.companionPhoneRunStopped,
       DshRemoteException(code: 'companion/cleanup-source-unknown') => l10n.companionMemoryCleanupUnknown,
@@ -2825,6 +2884,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       _logFull = false;
       _savedLightLog = null;
       _savedScreenLines = null;
+      _savedHostScreenLineIds = null;
     });
     _placeForLog();
   }
@@ -2931,17 +2991,33 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
         };
       }
 
-      List<CompanionLogEntry> project() => [
-        for (final row in store.messages())
-          if ((row['session_id']! as String).startsWith('light:') &&
-              (row['character_id'] == null || row['character_id'] == role))
-            for (final entry in read([
-              row['role'] == 'user'
-                  ? CompanionLine.user(row['text']! as String)
-                  : CompanionLine.her(row['text']! as String),
-            ], legacy: row['character_id'] == null))
-              ?timed(entry, row),
-      ];
+      final hive = ref.read(companionHiveProvider).rooms;
+      List<CompanionLogEntry> project() {
+        final rows = store.messages();
+        // A room she opened stands under what she said to that line of the person's.
+        final opened = <int, List<String>>{};
+        for (final CompanionHiveRoom(:id, :source) in hive) {
+          if (source == null) continue;
+          final at = rows.lastIndexWhere(
+            (row) => row['id'] == source || (row['id']! as String).startsWith('reply:$source:'),
+          );
+          if (at >= 0) (opened[at] ??= []).add(id);
+        }
+        return [
+          for (final (index, row) in rows.indexed)
+            if ((row['session_id']! as String).startsWith('light:') &&
+                (row['character_id'] == null || row['character_id'] == role)) ...[
+              for (final entry in read([
+                row['role'] == 'user'
+                    ? CompanionLine.user(row['text']! as String)
+                    : CompanionLine.her(row['text']! as String),
+              ], legacy: row['character_id'] == null))
+                ?timed(entry, row),
+              for (final room in opened[index] ?? const <String>[]) CompanionLogEntry.room(room),
+            ],
+        ];
+      }
+
       if (!_logOpen) return project();
       // New/edited messages advance next_seq. Forget can remove older messages
       // under an existing sequence and advances control_revision instead.
@@ -2952,6 +3028,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
         archive['control_revision']! as int,
         role,
         context.l10n.companionLegacyConversation,
+        hive.lastOrNull?.id,
       );
       final previous = _savedLightLog;
       if (previous != null && previous.key == key) return previous.entries;
@@ -3006,6 +3083,22 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     return lines;
   }
 
+  Set<String> _hostScreenLineIds(ChatController controller) {
+    final events = controller.events;
+    final length = events.length;
+    final key = (controller, length, length == 0 ? null : events.first, length == 0 ? null : events.last);
+    final previous = _savedHostScreenLineIds;
+    if (previous != null && previous.key == key) return previous.ids;
+    final ids = {
+      for (final event in events.whereType<AssistantMessageEvent>())
+        if (event.message.id.startsWith(companionScreenLinePrefix) &&
+            companionLogHasVisibleText(companionLogScreenWords(event.message.text)))
+          event.message.id,
+    };
+    _savedHostScreenLineIds = (key: key, ids: ids);
+    return ids;
+  }
+
   Widget _log(String name, {required double bottomInset}) {
     final id = _sessionId;
     final layout = _logFull ? CompanionLogLayout.full : CompanionLogLayout.half;
@@ -3028,12 +3121,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
               emotions: _moves.emotionLabels,
               actions: _moves.actionLabels,
               phoneScreenLines: _screenLines(id),
-              hostScreenLineIds: {
-                for (final event in controller.events.whereType<AssistantMessageEvent>())
-                  if (event.message.id.startsWith(companionScreenLinePrefix) &&
-                      companionLogHasVisibleText(companionLogScreenWords(event.message.text)))
-                    event.message.id,
-              },
+              hostScreenLineIds: _hostScreenLineIds(controller),
               artifacts: ref.watch(sessionArtifactsProvider(id)),
               olderToCome: chat.hasMoreHistory,
             ),
@@ -3085,6 +3173,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
         ),
       );
     }
+    ref.watch(companionHiveProvider.select((hive) => hive.rooms.lastOrNull?.id));
     return CompanionLog(
       key: const ValueKey('log-phone'),
       entries: _visibleLightEntries,
@@ -3377,9 +3466,9 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   // ── Menu ─────────────────────────────────────────────────────────────────
 
   /// 她的模型: in full mode her own conversation's, which her screen remarks
-  /// and memory follow too; in light mode the DeepSeek model the phone uses.
+  /// and memory follow too; in light mode what she thinks with on the phone.
   void _chooseModel() {
-    if (_light) return _chooseLightModel();
+    if (_light) return unawaited(showCompanionMindSheet(context));
     final id = _sessionId;
     if (id == null) return;
     final scope = ref.read(modelSelectionScopeProvider);
@@ -3392,49 +3481,6 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
           if (!mounted || !identical(scope, ref.read(modelSelectionScopeProvider))) return;
           unawaited(ref.read(chatProvider(id).notifier).setModel(selection));
         },
-      ),
-    );
-  }
-
-  static String _lightModelName(L10n l10n, String model) =>
-      model == companionLightModels.last ? l10n.companionModelPro : l10n.companionModelFlash;
-
-  void _chooseLightModel() {
-    final l10n = context.l10n;
-    final current = ref.read(settingsProvider).companionLightModel;
-    unawaited(
-      showAppSheet<void>(
-        context,
-        builder: (sheet) => SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SheetTitleBar(l10n.companionModelTitle),
-              SheetGroup(
-                margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
-                children: [
-                  for (final (model, hint) in [
-                    (companionLightModels.first, l10n.companionModelFlashHint),
-                    (companionLightModels.last, l10n.companionModelProHint),
-                  ])
-                    SettingsTile(
-                      tinted: false,
-                      title: _lightModelName(l10n, model),
-                      subtitle: hint,
-                      chevron: false,
-                      trailing: model == current ? const Icon(AppIcons.selected, size: 20) : null,
-                      onTap: () {
-                        Navigator.of(sheet).pop();
-                        unawaited(ref.read(settingsProvider.notifier).setCompanionLightModel(model));
-                      },
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -4116,6 +4162,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
             title: l10n.companionMenuSignals,
             onTap: () => run(_openSignals),
           ),
+          CompanionHelpersTile(onTap: () => run(() => unawaited(showCompanionHelpersSheet(context)))),
         ],
       ),
       // 她: who she is and how she moves.
@@ -4212,7 +4259,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
                 ),
                 child: Text(
                   light
-                      ? _lightModelName(l10n, ref.read(settingsProvider).companionLightModel)
+                      ? companionMindLabel(l10n, ref.watch(settingsProvider.select((s) => s.companionMind)))
                       : modelShortName(ref.read(chatProvider(_sessionId!)).model, null),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -4408,6 +4455,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     _accessible = MediaQuery.accessibleNavigationOf(context);
     ref.watch(companionInitiativeEnabledProvider);
     ref.watch(companionNameProvider);
+    ref.listen(companionHiveProvider.select((hive) => hive.card), (_, card) => setState(() => _hiveRoom = card?.room));
     ref.listen(companionRenamedProvider, (_, name) {
       if (name == null) return;
       ref.read(companionRenamedProvider.notifier).set(null);
@@ -4534,8 +4582,10 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     final appearance = ref.watch(companionAppearanceProvider);
     final roomSurfaces = DshSurfaces.of(context);
     final social = ref.watch(companionSocialProvider);
+    // Told only with her room in front: a page over it, or another of her
+    // pages, keeps the report waiting.
     if (social.homecoming case final postcard?
-        when showStage && _stageReady && _tab == _CompanionTab.room && _homecomingId != postcard.id) {
+        when showStage && _stageReady && _routeShown && _tab == _CompanionTab.room && _homecomingId != postcard.id) {
       _welcomeHome(postcard);
     }
     final activity = _activity;
@@ -4680,6 +4730,11 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
             },
           ),
     ];
+    final hiveCard = CompanionHiveDock(
+      room: _hiveRoom,
+      speaking: _bubble != null,
+      onDismissed: () => setState(() => _hiveRoom = null),
+    );
     final room = Stack(
       fit: StackFit.expand,
       children: [
@@ -4797,7 +4852,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
                             onPullBack: _openLog,
                           ),
                         ),
-                        if (!_logOpen) ...links,
+                        if (!_logOpen) ...[...links, hiveCard],
                         rawEraseCard(shown: !_logOpen),
                         CompanionInvite(
                           ticket: _adaptOffer == null || inviting || rawErase != null
@@ -4842,6 +4897,9 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
                               lines: 4,
                             ),
                     ),
+                  // In light mode what she says unasked is in the log itself.
+                  if (_logOpen && !_light && _hiveLine != null && _hiveLine == _bubble)
+                    CompanionPill(icon: AppIcons.hive, label: _hiveLine!, lines: 4),
                   // A short notice (an interrupted reply, a voice fallback) shows over the log too.
                   if (_logOpen && _voiceNotice != null) CompanionPill(icon: AppIcons.tip, label: _voiceNotice!),
                   if (_assistantPage != null)

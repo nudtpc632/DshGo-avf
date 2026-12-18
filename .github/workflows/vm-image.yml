@@ -1,0 +1,91 @@
+# Builds the AVF guest image (runtime/out-vm) on a Linux runner and uploads it as
+# an artifact, so an APK built on any machine can carry an image whose bridge
+# matches the checked-out commit. Without this, out-vm keeps whatever bridge it
+# had when it was last built by hand and the VM backend silently runs old code.
+#
+#   gh workflow run vm-image.yml --ref main
+#   gh run download <run-id> -n vm-image-arm64-v8a -D runtime/out-vm
+#
+# runtime/build-vm-image.sh needs fakeroot, mkfs.ext4 and the aarch64 cross
+# compiler (docs/building-on-windows.md); none of them ship on the runner image.
+# libvsock_client.so is not part of the image: tooling/build-apk.sh rebuilds it
+# from source every build.
+name: VM image
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/vm-image.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vm-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the ext4 host tools and cross toolchain
+        run: |
+          sudo apt-get update
+          # libc6-dev-arm64-cross is only a Recommends of gcc-aarch64-linux-gnu, and
+          # --no-install-recommends would leave the static link to the host headers.
+          sudo apt-get install -y --no-install-recommends fakeroot e2fsprogs gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+      # Same download cache as runtime.yml: every input is hash-checked on use.
+      - name: Restore the download cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: runtime/.cache
+          key: runtime-downloads-v1-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**') }}
+          restore-keys: runtime-downloads-v1-
+      - name: Build the AVF guest image
+        run: bash runtime/build-vm-image.sh arm64-v8a
+      # The image is what the phone boots, and nothing downstream re-reads its
+      # hash: catch a truncated ext4 or a manifest that drifted from it here.
+      - name: Check the image against its manifest
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, pathlib, sys
+          out = pathlib.Path("runtime/out-vm")
+          m = json.loads((out / "vm-manifest.json").read_text(encoding="utf-8"))
+          img = out / m["rootfs"]
+          h = hashlib.sha256()
+          with img.open("rb") as f:
+              for block in iter(lambda: f.read(1 << 20), b""):
+                  h.update(block)
+          if h.hexdigest() != m["rootfsSha256"]:
+              sys.exit(f"{img}: sha256 does not match vm-manifest.json")
+          if img.stat().st_size != m["rootfsBytes"]:
+              sys.exit(f"{img}: size does not match vm-manifest.json")
+          if not m["runtimeVersion"].endswith(m["build"]["inputsSha256_12"]):
+              sys.exit("vm-manifest.json: runtimeVersion does not carry its input hash")
+          print(f"vm image verified: {m['runtimeVersion']} ({img.stat().st_size} bytes)")
+          PY
+      - name: Save the download cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: runtime/.cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vm-image-arm64-v8a
+          path: |
+            runtime/out-vm/rootfs-vm-arm64-v8a.ext4
+            runtime/out-vm/vm-config.json
+            runtime/out-vm/vm-manifest.json
+            runtime/out-vm/build-report.json
+            runtime/out-vm/assets/runtime-avf
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
