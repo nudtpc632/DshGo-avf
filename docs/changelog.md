@@ -8,6 +8,56 @@
 
 None yet.
 
+## 2.1.0-avf.1-xkernel · 2026-12-18
+
+### 中文
+
+把 2.1.0 合并进 `variant/xkernel`，让 X-Kernel 兼容线与主线同版本。功能与 2.1.0-avf.1 **完全一致**（蜂巢 / 蜂群多 Agent 协同、分席位权限与集中审批、跨设备蜂群互通、多 Agent 模型渠道与回环网关；同样不含 Windows 桌面端、日俄西韩四语与原生插件插槽），本条目只记变体侧的内核装配、构建链与验证。
+
+- **合并**：`main`（`b7cd893d5`）合入 `variant/xkernel`，与变体分叉点 `708c6e10d` 之间主线领先 152 个提交、变体侧 3 个提交。唯一冲突是 `THIRD_PARTY_NOTICES.md`（保留主线的 DSH `0.3.0-rc.2` 条目并追加 X-Kernel 条目）。变体 diff 仍只有 11 个文件、+516/−71：`AvfImage.kt` 改用 `hasBundledKernel()` 并同时校验 `kernel.bin` 与 rootfs，`runtime/vm/init` 改为幂等挂载，`build.gradle.kts` 把 `bin` 加进 `noCompress`、删掉已被 `resolutionStrategy.force` 覆盖的冗余 `bcprov` 依赖。主线自分叉点起没动过 `AvfImage.kt`、`AvfVm.kt`、`runtime/build-vm-image.sh` 与 `runtime/vm/init`，因此变体补丁无需前移。
+- **CI 补 Rust 工具链**（`.github/workflows/vm-image.yml`）：内核由 `runtime/xkernel/build.sh` 从源码构建，需要 `rustup` / `rust-objcopy`，而 Ubuntu 24.04 runner 只带交叉编译器，上一轮变体只能在本机 WSL 里出镜像。新增步骤装 rustup（`llvm-tools-preview`）与 `cargo-binutils`，并把 `$HOME/.cargo/bin` 写进 `$GITHUB_PATH`；之后 `vm-image.yml` 在 `variant/xkernel` 上一次跑通（run `50249101488`，9 个步骤全 success，约 7 分钟）。
+- **镜像与内核同一提交**：`runtime/locks/xkernel.json` 仍钉 `4ae603fba9bf`，产物 `kernel.bin` 9,448,465 B、SHA-256 `613a9687…`，与 manifest 的 `kernel.sha256` 一致；rootfs 1,152,454,656 B、SHA-256 `1184f831…`，`runtimeVersion` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm53865d188205`。defconfig 与补丁的 sha256 本地复算与 lock 均匹配。
+- **guest 形态不变**：guest 内存 2048 MiB（主线 3072 MiB，X-Kernel DMA streaming pool 需 4 GiB 以下页）、workspace tmpfs 1536m、控制台 `ttyS0`、根盘 raw image `vda`、`GUEST_KERNEL_DEVICE=/data/local/tmp/kernel.bin`。
+
+#### 验证情况
+
+主机（Windows，Flutter 3.50.3）：`l10n_merge.py` 重新生成 110 parts / 11401 keys 后 `flutter analyze` 0 error / 0 warning（1868 条 info 全是 Flutter 3.50 对 `material.dart` 的弃用提示，CI 钉的 3.47.7 不报）；`tooling/check_docs_hygiene.py` 与 `tooling/check_runtime_bundle.py arm64` 通过；`runtime/out-vm` 换成 CI 产物后 `vm-config.json` 为 `memory_mib: 2048`、`disks[0].image`，`vm-manifest.json` 的 kernel 段指向 `openkylin/x-kernel` `4ae603f`。
+
+真机（长城 pd2508 / Android 16 / SDK 36，arm64-v8a，userdebug，`adb` over `10.42.37.36:5555`，桌面窗口模式）：
+
+- **装**：`adb install -r -t` 直接覆盖成功（签名与本机 debug key 一致，SHA-256 `c10ed7de…`），`dumpsys package` 读到 `versionName=2.1.0-avf.1-xkernel`、`versionCode=12181705`，两条 VM 权限 `granted=true`。
+- **首启落在 PRoot**：APK 里同时带了两条线的资产，`avfOnly` 为 false，首启默认 `launch method: tawcroot`；在引导页「运行方式」选「虚拟机（AVF）」后才切到变体镜像。
+- **镜像就是 CI 那一份**：`installing AVF image r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm53865d188205` → `AVF image ready in 2s`，与 `runtime/out-vm/vm-manifest.json` 的 `runtimeVersion` 完全一致；随后 `CID 2049`、`AVF dsh web ready at http://127.0.0.1:3080`、`startup: prepare 9 ms, dsh 12233 ms`。
+- **guest 确实是 X-Kernel**：`vm-console.log` 里 `git_commit = 4ae603fba9bf…`（= lock 钉的提交）、`arch = aarch64`、`target = aarch64-unknown-none-softfloat`、`smp = 2`、bootargs `panic=-1 console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2 hostname=dsh-go coherent_pool=4096`、`[vm-init] boot: Linux 10.0.0 root ro, tmpfs /dev /tmp /root/.dsh /root/workspace`，4 条 vsock 桥（`3080`/`3082`/`3083`/`3081`）与 `vm-ctl: tcp:13081` 全在。启动早期那一行 `[KErrorKind::ConnectionRefused] connection refused` 是 `vm-ctl` 首次探测时 node 还没起来，紧接着的 `vm-ctl: tcp:13081` 成功，不影响启动。
+- **终端实测**：guest 内 `df -h /root/workspace` = `tmpfs 1.5G 0 1.5G 0%`（1536m 生效）、`uname -a` = `Linux kylin-x 10.0.0 #0 SMP PREEMPT … aarch64 GNU/Linux`、`nproc` = 2；引擎页显示 DSH `v0.3.0-rc.2` / Node `v24.22.3`。
+- **停止 / 再启动**：引擎页「停止」弹确认框（「进行中的对话会中断，随时可以再启动。」），确认后 `crosvm_dsh-go` 两个进程与 VM 全部退出（`vm list` 空、`ps` 里只剩 App 本体），界面切「已停止」；再点「启动」起 `CID 2051`，`startup: prepare 5 ms, dsh 16064 ms`。
+- **强杀冷启动**：`am start -W` COLD `TotalTime 396 ms`，`launch: first frame 353 ms, ready 381 ms, handed over 789 ms`，自动拉起 `CID 2050` 并 `AVF dsh web ready`；`logcat` 无 `FATAL EXCEPTION`、无 `UnsatisfiedLinkError`。
+- **蜂巢单 Agent 房间**：目标 `ls /root/workspace`、「各想各的」模式、权限「每次询问」，三次「允许」逐条放行（`ls -la /root/workspace` → `pwd; ls -A …; df -h …` → `pwd; ls -A | wc -l; mount | tail -1; start …`），看板从 `0/1` 走到 `1 件做完 1 件`；收尾那句是硬编码英文 `it stopped without finishing`，正是 [#81](https://github.com/nudtpc632/DshGo-avf/issues/81) 记的问题，本版未修。设备上只装了 DSH，因此多 Agent 协同与跨设备蜂群仍未跑。
+
+### English
+
+Merged 2.1.0 into `variant/xkernel` so the X-Kernel compatibility line matches the mainline version. Features are **identical to 2.1.0-avf.1** (Agent Hive / swarm multi-agent collaboration, per-seat permissions with centralized approvals, cross-device swarm relay, multi-agent model channels with the loopback gateway; likewise no Windows desktop app, no Japanese/Russian/Spanish/Korean, no native plugin slots); this entry records the variant-side kernel packaging, build chain and verification only.
+
+- **Merge**: `main` (`b7cd893d5`) into `variant/xkernel`, with 152 commits ahead on main and 3 on the variant since the split at `708c6e10d`. The only conflict was `THIRD_PARTY_NOTICES.md` (kept mainline's DSH `0.3.0-rc.2` entry and appended the X-Kernel one). The variant diff is still 11 files, +516/−71: `AvfImage.kt` uses `hasBundledKernel()` and verifies `kernel.bin` alongside the rootfs, `runtime/vm/init` mounts idempotently, and `build.gradle.kts` adds `bin` to `noCompress` while dropping a redundant `bcprov` dependency that `resolutionStrategy.force` already covers. Mainline touched neither `AvfImage.kt`, `AvfVm.kt`, `runtime/build-vm-image.sh` nor `runtime/vm/init` since the split, so no variant patch needed forwarding.
+- **Rust toolchain in CI** (`.github/workflows/vm-image.yml`): `runtime/xkernel/build.sh` builds the kernel from source and needs `rustup` / `rust-objcopy`, but the Ubuntu 24.04 runner only ships the cross compiler, which is why the previous variant image came out of a local WSL build. The new step installs rustup (`llvm-tools-preview`) plus `cargo-binutils` and appends `$HOME/.cargo/bin` to `$GITHUB_PATH`; `vm-image.yml` then ran clean on `variant/xkernel` (run `50249101488`, all 9 steps success, about 7 minutes).
+- **Image and kernel from one commit**: `runtime/locks/xkernel.json` still pins `4ae603fba9bf`; `kernel.bin` is 9,448,465 B with SHA-256 `613a9687…`, matching `kernel.sha256` in the manifest, and the rootfs is 1,152,454,656 B with SHA-256 `1184f831…`, `runtimeVersion` `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm53865d188205`. The defconfig and patch sha256 values recomputed locally match the lock.
+- **Guest shape unchanged**: 2048 MiB guest memory (mainline 3072 MiB; X-Kernel's DMA streaming pool needs pages below 4 GiB), 1536m workspace tmpfs, `ttyS0` console, raw image `vda` root disk, `GUEST_KERNEL_DEVICE=/data/local/tmp/kernel.bin`.
+
+#### Testing
+
+Host (Windows, Flutter 3.50.3): after `l10n_merge.py` regenerated 110 parts / 11401 keys, `flutter analyze` reports 0 errors / 0 warnings (all 1868 info entries are Flutter 3.50's `material.dart` deprecation notice, which CI's pinned 3.47.7 does not emit); `tooling/check_docs_hygiene.py` and `tooling/check_runtime_bundle.py arm64` pass; with the CI artifact installed into `runtime/out-vm`, `vm-config.json` reads `memory_mib: 2048` with `disks[0].image`, and the manifest's kernel section points at `openkylin/x-kernel` `4ae603f`.
+
+Device test (GreatWall pd2508, Android 16 / SDK 36, arm64-v8a, userdebug, `adb` over `10.42.37.36:5555`, running as a desktop window):
+
+- **Install**: `adb install -r -t` overwrites in place (the signature matches this machine's debug key, SHA-256 `c10ed7de…`), and `dumpsys package` reports `versionName=2.1.0-avf.1-xkernel`, `versionCode=12181705`, with both VM permissions `granted=true`.
+- **First launch lands on PRoot**: the APK carries the assets of both lines, so `avfOnly` is false and the first start still logs `launch method: tawcroot`; picking "虚拟机（AVF）" as the runtime on the onboarding page switches to the variant image.
+- **The image is the CI one**: `installing AVF image r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm53865d188205` → `AVF image ready in 2s`, byte-for-byte the `runtimeVersion` in `runtime/out-vm/vm-manifest.json`; then `CID 2049`, `AVF dsh web ready at http://127.0.0.1:3080`, `startup: prepare 9 ms, dsh 12233 ms`.
+- **The guest really is X-Kernel**: `vm-console.log` shows `git_commit = 4ae603fba9bf…` (the commit the lock pins), `arch = aarch64`, `target = aarch64-unknown-none-softfloat`, `smp = 2`, bootargs `panic=-1 console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2 hostname=dsh-go coherent_pool=4096`, `[vm-init] boot: Linux 10.0.0 root ro, tmpfs /dev /tmp /root/.dsh /root/workspace`, and all four vsock bridges (`3080`/`3082`/`3083`/`3081`) plus `vm-ctl: tcp:13081`. The early `[KErrorKind::ConnectionRefused] connection refused` line is `vm-ctl`'s first probe before node is up; the `vm-ctl: tcp:13081` that follows succeeds, so it does not affect startup.
+- **Terminal checks**: inside the guest, `df -h /root/workspace` gives `tmpfs 1.5G 0 1.5G 0%` (the 1536m mount is in effect), `uname -a` gives `Linux kylin-x 10.0.0 #0 SMP PREEMPT … aarch64 GNU/Linux`, and `nproc` gives 2; the engine sheet shows DSH `v0.3.0-rc.2` / Node `v24.22.3`.
+- **Stop and restart**: Stop in the engine sheet raises the same confirmation ("进行中的对话会中断，随时可以再启动。"); after confirming, both `crosvm_dsh-go` processes and the VM are gone (`vm list` empty, only the app process left in `ps`) and the sheet reads "已停止"; starting again brings up `CID 2051` with `startup: prepare 5 ms, dsh 16064 ms`.
+- **Force-stop cold start**: `am start -W` reports COLD with `TotalTime 396 ms`, `launch: first frame 353 ms, ready 381 ms, handed over 789 ms`, and the engine comes up on `CID 2050` with `AVF dsh web ready`; `logcat` holds no `FATAL EXCEPTION` and no `UnsatisfiedLinkError`.
+- **Hive single-agent room**: goal `ls /root/workspace`, mode "each thinks alone", permission "ask every time"; three taps on "允许" released the commands one by one (`ls -la /root/workspace` → `pwd; ls -A …; df -h …` → `pwd; ls -A | wc -l; mount | tail -1; start …`) and the board went from `0/1` to `1 件做完 1 件`; the closing line is the hard-coded English `it stopped without finishing`, which is exactly [#81](https://github.com/nudtpc632/DshGo-avf/issues/81) and is not fixed in this version. Only DSH is installed on the device, so multi-agent collaboration and the cross-device swarm still did not run.
+
 ## 2.1.0-avf.1 · 2026-12-18
 
 ### 中文
