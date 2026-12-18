@@ -4,13 +4,9 @@
 
 ## 未发布 · Unreleased
 
-### 中文
+暂无。
 
-- **修复**：装了 Direct seam（`globalThis[Symbol.for('dsh.go.direct')]`）时，`subprocess-local` 的 `selectContainmentMode()` 不再选 host `linux-scope`。`prepareLinuxTerminalScope()` 把 guest 拼写的 `cwd` / `argv` 写进 `launch-request.json` 与 `systemd-run -- <argv>`，host scope 无法 `chdir` / `execve`，`resolveOutcome()` 见 request 文件仍在就抛 `LinuxScopeNotStartedError`。短路范围只在 `if (platform === "linux")` 内，`windows-job` 与 darwin 的判定未变。（PR #69，上游同根因 issue ccch1mneyyy/dsh-Go#3898）
-
-### English
-
-- **Fix**: with the Direct seam installed (`globalThis[Symbol.for('dsh.go.direct')]`), `subprocess-local`'s `selectContainmentMode()` no longer picks the host `linux-scope`. `prepareLinuxTerminalScope()` writes guest-spelled `cwd` / `argv` into `launch-request.json` and `systemd-run -- <argv>`, which the host scope cannot `chdir` / `execve`, so `resolveOutcome()` still sees the request file and throws `LinuxScopeNotStartedError`. The short circuit is confined to the `if (platform === "linux")` block; the `windows-job` and darwin decisions are unchanged. (PR #69, upstream root-cause report ccch1mneyyy/dsh-Go#3898)
+None yet.
 
 ## 2.1.0-avf.1 · 2026-12-18
 
@@ -31,6 +27,7 @@
 - **跨设备蜂群互通**：手机作为加密流中继把多台电脑上的 Agent 拉进同一座蜂巢，短暂离线回来仍可接续；连接老版主机时自动回退既有会话路径。
 - **多 Agent 自定义模型渠道与回环网关**：`runtime/agent-host/lib/agents/{channels,gateway,gateway-translate}.js` 加回环协议互转网关，`app/lib/ui/remote/channels/` 十四个文件负责渠道新建、模型映射、成员与网关配置。手机端与电脑端 Agent 走同一条渠道定义，不再各存一份模型清单。
 - **上游两处修复随本版带入**：状态宠物在 Dart AOT 下的 `petPendingProvider` 空指针，以及远端 `AgentChannel` 对无 Hive Feed 老主机的 `attach`/`detach` 竞态。
+- **Direct seam 下不再误选 host scope**（[#69](https://github.com/nudtpc632/DshGo-avf/pull/69)）：装了 Direct seam（`globalThis[Symbol.for('dsh.go.direct')]`）时，`subprocess-local` 的 `selectContainmentMode()` 不再选 host `linux-scope`。`prepareLinuxTerminalScope()` 把 guest 拼写的 `cwd` / `argv` 写进 `launch-request.json` 与 `systemd-run -- <argv>`，host scope 无法 `chdir` / `execve`，`resolveOutcome()` 见 request 文件仍在就抛 `LinuxScopeNotStartedError`。短路范围只在 `if (platform === "linux")` 内，`windows-job` 与 darwin 的判定未变。（上游同根因 issue ccch1mneyyy/dsh-Go#3898）
 
 `app/lib/l10n/gen/` 仍不追踪（#58 阶段 A），l10n 由 110 parts / 11401 keys 重新生成。`runtime/patches/` 与 `runtime/locks/` 上游本轮零改动，补丁链指纹未变。
 
@@ -57,6 +54,7 @@ What is in this release:
 - **Cross-device swarm relay**: the phone relays encrypted Hive feeds so agents on several computers join the same hive, resumes after a brief disconnect, and falls back to the existing session path against older hosts.
 - **Multi-agent custom model channels and the loopback gateway**: `runtime/agent-host/lib/agents/{channels,gateway,gateway-translate}.js` add the protocol-translating loopback gateway, and the fourteen files under `app/lib/ui/remote/channels/` cover channel creation, model mapping, members and gateway settings. Phone and computer agents now share one channel definition instead of keeping separate model lists.
 - **Two upstream fixes come along**: the `petPendingProvider` null dereference under Dart AOT, and the remote `AgentChannel` `attach`/`detach` race against hosts without a Hive feed.
+- **No more host-scope mispick under the Direct seam** ([#69](https://github.com/nudtpc632/DshGo-avf/pull/69)): with the Direct seam installed (`globalThis[Symbol.for('dsh.go.direct')]`), `subprocess-local`'s `selectContainmentMode()` no longer picks the host `linux-scope`. `prepareLinuxTerminalScope()` writes guest-spelled `cwd` / `argv` into `launch-request.json` and `systemd-run -- <argv>`, which the host scope cannot `chdir` / `execve`, so `resolveOutcome()` still sees the request file and throws `LinuxScopeNotStartedError`. The short circuit is confined to the `if (platform === "linux")` block; the `windows-job` and darwin decisions are unchanged. (Upstream root-cause report ccch1mneyyy/dsh-Go#3898)
 
 `app/lib/l10n/gen/` stays untracked (#58 phase A); l10n is regenerated from 110 parts / 11401 keys. Upstream touched neither `runtime/patches/` nor `runtime/locks/` this round, so the patch-chain fingerprints are unchanged.
 
