@@ -34,10 +34,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Install the ext4 host tools and cross compiler
+      - name: Install the ext4 host tools and cross toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fakeroot e2fsprogs gcc-aarch64-linux-gnu
+          # libc6-dev-arm64-cross is only a Recommends of gcc-aarch64-linux-gnu, and
+          # --no-install-recommends would leave the static link to the host headers.
+          sudo apt-get install -y --no-install-recommends fakeroot e2fsprogs gcc-aarch64-linux-gnu libc6-dev-arm64-cross
       # Same download cache as runtime.yml: every input is hash-checked on use.
       - name: Restore the download cache
         id: cache
