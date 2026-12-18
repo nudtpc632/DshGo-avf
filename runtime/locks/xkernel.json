@@ -2,7 +2,7 @@
   "project": "openkylin/x-kernel",
   "repo": "https://gitee.com/openkylin/x-kernel",
   "branch": "agentos-dev",
-  "commit": "6bae4093d4df023255e3d769c0e1d019bc2520b8",
+  "commit": "2778bf14aab4bd37b66accb27ecdb857086529fc",
   "defconfig": "runtime/xkernel/avf_defconfig",
   "defconfigSha256": "4368a3611189f4d3c2564f97f3d5ab22c4a74615a4fa692cfd00a0d178487ed8",
   "patches": [

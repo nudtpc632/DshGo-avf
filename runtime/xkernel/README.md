@@ -16,9 +16,12 @@ every patch hash — the same contract as `runtime/patches/pins.json` for the
 engine. `build.sh` refuses to build when any committed input drifts from the
 lock; update the lock together with the input.
 
-- commit `6bae4093d` (`agentos-dev`): merge of !1611, the 9p dotl
-  file-operation surface — the 9p client feature set a live workspace share
-  needs. The AVF custom-VM path stays a non-protected VM.
+- commit `2778bf14a` (`agentos-dev`): merge of !1636 (DMA32 allocation fix),
+  containing !1611 (9p dotl file-operation surface) — the 9p client feature
+  set a live workspace share needs. Same kernel content as #57's on-device
+  verified pin (pre-merge head `774e7a97e`). The AVF custom-VM path stays a
+  non-protected VM; the 3072 MiB restoration is #57's scope, this line keeps
+  2048 MiB to isolate the 9p variable.
 - `avf_defconfig`: full `.config` (olddefconfig-expanded from
   `qemu_crosvm_defconfig`), protected-VM features off (no MMIO guard / DICE /
   TEE), one raw virtio-blk root (`KFEAT_ROOT_BLOCK="vda"`), ns16550 console,
@@ -62,6 +65,14 @@ no save/restore round trip. `runtime/vm/init` tries the 9p mount first (tag
 from `dsh.workspace_tag=` on the kernel cmdline, default `hostshare`) and
 falls back to the session tmpfs when no share is present — the same init
 still boots the microdroid mainline unchanged.
+
+Persistence boundary: the share is a host directory — workspace contents
+survive force-stop, process kill and VM crash, and outlive the session-scoped
+authorization model (#4). DSH_HOME is not covered by the share: it stays
+tmpfs + vm-ctl save/restore in both modes. Cache semantics (X-Kernel client):
+guest writes reach the host eventually (background writeback, ~5 s idle scan,
+faster under backlog; fsync is synchronous); host-created files are visible
+to the guest immediately (negative dentry TTL is zero).
 
 Build opt-in:
 

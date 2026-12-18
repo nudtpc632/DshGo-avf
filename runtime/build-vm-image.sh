@@ -225,8 +225,6 @@ m = {
         "memoryMib": $VM_MEMORY_MIB,
         "rootWritable": False,
         "writableTmpfs": ["/tmp", "/dev", "/dev/shm", "/root/.dsh"] + ([] if "$VM_9P_SHARE" else ["/root/workspace"]),
-        "workspace": ("9p tag=$VM_9P_TAG, host dir $VM_9P_SHARE (tmpfs fallback)" if "$VM_9P_SHARE"
-                      else "tmpfs 1536m, session-scoped"),
     },
     "vsock": {
         "transportContract": "after writing the request the client MUST NOT shutdown(SHUT_WR); read the response until the peer closes. Guest-kernel vsock drops in-flight data after a write-half-close (small responses race, large responses almost always lost); both servers close their side after responding, so half-close is never needed.",

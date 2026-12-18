@@ -49,6 +49,10 @@ $BB chmod 700 /root/.dsh
 # microdroid, no virtio-9p device otherwise) and the workspace falls back to
 # a writable tmpfs sized to most of guest RAM (session-scoped, like /tmp;
 # not persisted).
+# Persistence boundary: the 9p workspace is a HOST directory — its contents
+# survive force-stop, process kill and VM crash, and outlive the session-scoped
+# authorization model (#4). DSH_HOME is NOT covered by the share: it stays
+# tmpfs + vm-ctl save/restore in both modes.
 # xkernel variant: guest RAM is 2048 MiB (DMA32 limit), workspace 1536m keeps
 # the tmpfs caps under guest RAM (#35: caps must not sum past RAM).
 WS_TAG=hostshare
