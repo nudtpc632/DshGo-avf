@@ -55,7 +55,7 @@
 >
 > 🆕 v1.8.1-avf.1 noproot 版首启直走 AVF，不再询问 PRoot/AVF 后端（[issue #42](https://github.com/nudtpc632/DshGo-avf/issues/42)）；与 avf.6 同签名，覆盖安装数据保留。
 >
-> 🐝 v2.1.0-avf.1 同步上游 2.1.0 的**蜂巢 / 蜂群**与**多 Agent 模型渠道**：不同引擎的 Agent（DSH / Claude Code / Codex / ACP）地位平等，可跨手机与多台电脑互相提问、拉群协同（「分工做」与「各想各的」两种模式）、按席位设权限并把审批汇总到「等你决定」；渠道页可自建模型映射，走回环网关与电脑端 Agent 互通。本版**不含** Windows 桌面端、日俄西韩四语与原生插件插槽（见[更新日志](docs/changelog.md)）。
+> 🐝 v2.1.0-avf.1 同步上游 2.1.0 的**蜂巢 / 蜂群**与**多 Agent 模型渠道**：不同引擎的 Agent（DSH / Claude Code / Codex / ACP）地位平等，可跨手机与多台电脑互相提问、拉群协同（「分工做」与「各想各的」两种模式）、按席位设权限并把审批汇总到「等你决定」；渠道页可自建模型映射，走回环网关与电脑端 Agent 互通。单 Agent 房间链路（建房间 / 逐条审批 / 房间放行 / 看板与结论）已在长城 pd2508 真机跑通，多 Agent 协同待装第二个 Agent 后验证。本版**不含** Windows 桌面端、日俄西韩四语与原生插件插槽（见[更新日志](docs/changelog.md)）。
 >
 > 🔔 自 v1.5.0-avf.1 起，App 内「检查更新」只认本仓库 Releases，可直接在 App 内升级（[issue #5](https://github.com/nudtpc632/DshGo-avf/issues/5)）；从 1.4.x 或上游原版升上来需手动安装一次（签名不同需先卸载）。
 >
