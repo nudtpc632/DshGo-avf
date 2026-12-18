@@ -12,6 +12,60 @@
 
 - **Fix**: with the Direct seam installed (`globalThis[Symbol.for('dsh.go.direct')]`), `subprocess-local`'s `selectContainmentMode()` no longer picks the host `linux-scope`. `prepareLinuxTerminalScope()` writes guest-spelled `cwd` / `argv` into `launch-request.json` and `systemd-run -- <argv>`, which the host scope cannot `chdir` / `execve`, so `resolveOutcome()` still sees the request file and throws `LinuxScopeNotStartedError`. The short circuit is confined to the `if (platform === "linux")` block; the `windows-job` and darwin decisions are unchanged. (PR #69, upstream root-cause report ccch1mneyyy/dsh-Go#3898)
 
+## 2.1.0-avf.1 · 2026-12-18
+
+### 中文
+
+同步上游 `2.1.0`（`f6dbab98f`…`b7cd893d5`，含上游 `605d8742f` 的版本号提交）。上游 2.1.0 的完整说明见上游仓库的发版说明；本仓库只取了蜂巢与多 Agent 两条线，因此这里不复述其中不含的部分，只记 fork 侧取用范围、差异与验证。
+
+本版**只取蜂巢与多 Agent 两条主线**，上游同版本另外三块内容不在本仓库：
+
+- **不含 Windows 桌面端**：`app/lib/desktop/` 的 Dart 层与 4 个依赖（`window_manager`、`tray_manager`、`screen_retriever`、`ffi`）随上游保留，三端上 `isDesktop` 恒为 `false`；Windows runner、桌面打包脚本与桌面集成测试未引入，也没有 `dsh-go-windows-x64` 发行包。
+- **不含日 / 俄 / 西 / 韩四语**：l10n 仍是中英两语，`app/lib/l10n/parts/` 只重生成本仓库已有语言。
+- **不含原生插件插槽**：`24f426df8` 的挂载点与 `ui.json` 隐藏项未取。
+
+本版内容：
+
+- **蜂巢 / 蜂群（Agent Hive）多 Agent 协同**：`runtime/agent-host/lib/agents/` 的 hub、rooms、asks、feed 与 bridge 侧逐字镜像；`app/lib/ui/hive/` 的蜂巢地图、房间对话、看板、动态时间轴。单聊里的「叫别的 Agent 看看」、群内 `@成员` 定向叫醒、结构化 Peer 气泡与附件共享都在。设计见 `docs/design/agent-hive.md`。
+- **分席位权限与集中审批**：「每次询问 / 自动编辑 / 计划 / 只读 / 全部放行」按席位设定、进群后可改；各成员触发的审批与提问汇总到「等你决定」，支持一键全部允许本次、本房间放行、说明原因拒绝。
+- **跨设备蜂群互通**：手机作为加密流中继把多台电脑上的 Agent 拉进同一座蜂巢，短暂离线回来仍可接续；连接老版主机时自动回退既有会话路径。
+- **多 Agent 自定义模型渠道与回环网关**：`runtime/agent-host/lib/agents/{channels,gateway,gateway-translate}.js` 加回环协议互转网关，`app/lib/ui/remote/channels/` 十四个文件负责渠道新建、模型映射、成员与网关配置。手机端与电脑端 Agent 走同一条渠道定义，不再各存一份模型清单。
+- **上游两处修复随本版带入**：状态宠物在 Dart AOT 下的 `petPendingProvider` 空指针，以及远端 `AgentChannel` 对无 Hive Feed 老主机的 `attach`/`detach` 竞态。
+
+`app/lib/l10n/gen/` 仍不追踪（#58 阶段 A），l10n 由 110 parts / 11401 keys 重新生成。`runtime/patches/` 与 `runtime/locks/` 上游本轮零改动，补丁链指纹未变。
+
+#### 验证情况
+
+主机（Windows，Flutter 3.50.3 / Dart 3.14.3）：`flutter analyze` 0 error（1856 条 info 是 Flutter 3.50 对 `material.dart` 的弃用提示，CI 钉的 3.47.7 不报）；`l10n_merge.py --check`、`guide_sync.py --check`、`make_replay_viewer.py --check`、`sdk/plugin-kit/scripts/sync-skill.mjs --check`、`tooling/check_docs_hygiene.py`、`tooling/check_runtime_bundle.py arm64` 全通过。
+
+node 测试：`hive-*.test.mjs`、`room-conformance`、`agent-peers`、`agent-rooms` 合计 93 通过；`gateway-*.test.mjs`、`agent-gateway-*`、`agent-peer-*`、`agent-host-gateway-*` 合计 39 通过。全量 `node --test runtime/tests/*.test.mjs` 在本机有 425 个失败，逐条归因后没有一条指向本版代码：绝大多数是顶层 `resolve(process.env.DSH_PREFIX)` 拿到 `undefined`，而这批环境变量由 `.github/workflows/ci.yml` 的 `Export the runtime test paths` 步骤注入，本机没有对应前缀。`python3 -I runtime/tests/test_patch_dsh.py` 在 `main`（`474ec61da`）与本分支给出同一结果（24 fail / 4 error），同样是上游那份测试需要 CI 的 `DSH_FS_LOCAL_ORIGINAL_JS` 与 Linux 换行环境，不是本版引入。
+
+### English
+
+Synced upstream `2.1.0` (`f6dbab98f`…`b7cd893d5`, including upstream's version-bump commit `605d8742f`). Upstream's full 2.1.0 notes live in its own release page; this fork took only the Hive and multi-agent lines, so this section records just what was taken, what was left out, and what was verified.
+
+This release takes **only the Hive and multi-agent lines**. Three other parts of the same upstream version are not in this repository:
+
+- **No Windows desktop app**: `app/lib/desktop/` and its four dependencies (`window_manager`, `tray_manager`, `screen_retriever`, `ffi`) are kept as upstream ships them, and `isDesktop` stays `false` on all three targets; the Windows runner, the desktop packaging scripts and the desktop integration tests are not pulled in, and there is no `dsh-go-windows-x64` artifact.
+- **No Japanese / Russian / Spanish / Korean**: l10n stays bilingual, and `app/lib/l10n/parts/` only regenerates the languages this repository already had.
+- **No native plugin slots**: the mount points and `ui.json` hidden entries from `24f426df8` are not taken.
+
+What is in this release:
+
+- **Agent Hive (swarm-style multi-agent collaboration)**: the hub, rooms, asks and feed under `runtime/agent-host/lib/agents/`, mirrored verbatim on the bridge side, plus the Hive map, room chat, task board and timeline under `app/lib/ui/hive/`. The "ask another agent to look" action in a direct chat, `@member` wake-ups, structured peer bubbles and shared attachments are all there. Design notes: `docs/design/agent-hive.md`.
+- **Per-seat permissions and centralized approvals**: each room member's mode (**Ask every time / Auto-edit / Plan / Read-only / Bypass all**) is set per seat and can change after the room opens; approvals and questions aggregate into **Waiting for you** with one-tap approve-all-once, allow-for-room, and reject-with-reason.
+- **Cross-device swarm relay**: the phone relays encrypted Hive feeds so agents on several computers join the same hive, resumes after a brief disconnect, and falls back to the existing session path against older hosts.
+- **Multi-agent custom model channels and the loopback gateway**: `runtime/agent-host/lib/agents/{channels,gateway,gateway-translate}.js` add the protocol-translating loopback gateway, and the fourteen files under `app/lib/ui/remote/channels/` cover channel creation, model mapping, members and gateway settings. Phone and computer agents now share one channel definition instead of keeping separate model lists.
+- **Two upstream fixes come along**: the `petPendingProvider` null dereference under Dart AOT, and the remote `AgentChannel` `attach`/`detach` race against hosts without a Hive feed.
+
+`app/lib/l10n/gen/` stays untracked (#58 phase A); l10n is regenerated from 110 parts / 11401 keys. Upstream touched neither `runtime/patches/` nor `runtime/locks/` this round, so the patch-chain fingerprints are unchanged.
+
+#### Testing
+
+Host (Windows, Flutter 3.50.3 / Dart 3.14.3): `flutter analyze` reports 0 errors (the 1856 info entries are Flutter 3.50's `material.dart` deprecation notice, which CI's pinned 3.47.7 does not emit); `l10n_merge.py --check`, `guide_sync.py --check`, `make_replay_viewer.py --check`, `sdk/plugin-kit/scripts/sync-skill.mjs --check`, `tooling/check_docs_hygiene.py` and `tooling/check_runtime_bundle.py arm64` all pass.
+
+Node tests: `hive-*.test.mjs`, `room-conformance`, `agent-peers` and `agent-rooms` pass 93 in total; `gateway-*.test.mjs`, `agent-gateway-*`, `agent-peer-*` and `agent-host-gateway-*` pass 39. The full `node --test runtime/tests/*.test.mjs` run has 425 failures on this machine, and none of them traces back to this release: almost all come from a top-level `resolve(process.env.DSH_PREFIX)` receiving `undefined`, and those variables are injected by the `Export the runtime test paths` step in `.github/workflows/ci.yml`, which this machine has no prefix for. `python3 -I runtime/tests/test_patch_dsh.py` reports the same result on `main` (`474ec61da`) as on this branch (24 fail / 4 error), for the same reason: that upstream test wants CI's `DSH_FS_LOCAL_ORIGINAL_JS` and a Linux line-ending environment, and nothing here introduced it.
+
 ## 2.0.0-avf.1 · 2026-12-17
 
 ### 中文
