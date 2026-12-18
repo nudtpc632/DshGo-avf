@@ -2,6 +2,16 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 未发布 · Unreleased
+
+### 中文
+
+- **修复**：装了 Direct seam（`globalThis[Symbol.for('dsh.go.direct')]`）时，`subprocess-local` 的 `selectContainmentMode()` 不再选 host `linux-scope`。`prepareLinuxTerminalScope()` 把 guest 拼写的 `cwd` / `argv` 写进 `launch-request.json` 与 `systemd-run -- <argv>`，host scope 无法 `chdir` / `execve`，`resolveOutcome()` 见 request 文件仍在就抛 `LinuxScopeNotStartedError`。短路范围只在 `if (platform === "linux")` 内，`windows-job` 与 darwin 的判定未变。（PR #69，上游同根因 issue ccch1mneyyy/dsh-Go#3898）
+
+### English
+
+- **Fix**: with the Direct seam installed (`globalThis[Symbol.for('dsh.go.direct')]`), `subprocess-local`'s `selectContainmentMode()` no longer picks the host `linux-scope`. `prepareLinuxTerminalScope()` writes guest-spelled `cwd` / `argv` into `launch-request.json` and `systemd-run -- <argv>`, which the host scope cannot `chdir` / `execve`, so `resolveOutcome()` still sees the request file and throws `LinuxScopeNotStartedError`. The short circuit is confined to the `if (platform === "linux")` block; the `windows-job` and darwin decisions are unchanged. (PR #69, upstream root-cause report ccch1mneyyy/dsh-Go#3898)
+
 ## 2.0.0-avf.1 · 2026-12-17
 
 ### 中文
