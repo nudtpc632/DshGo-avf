@@ -37,6 +37,16 @@ None yet.
 
 node 测试：`hive-*.test.mjs`、`room-conformance`、`agent-peers`、`agent-rooms` 合计 93 通过；`gateway-*.test.mjs`、`agent-gateway-*`、`agent-peer-*`、`agent-host-gateway-*` 合计 39 通过。全量 `node --test runtime/tests/*.test.mjs` 在本机有 425 个失败，逐条归因后没有一条指向本版代码：绝大多数是顶层 `resolve(process.env.DSH_PREFIX)` 拿到 `undefined`，而这批环境变量由 `.github/workflows/ci.yml` 的 `Export the runtime test paths` 步骤注入，本机没有对应前缀。`python3 -I runtime/tests/test_patch_dsh.py` 在 `main`（`474ec61da`）与本分支给出同一结果（24 fail / 4 error），同样是上游那份测试需要 CI 的 `DSH_FS_LOCAL_ORIGINAL_JS` 与 Linux 换行环境，不是本版引入。
 
+真机（长城 pd2508 / Android 16 / v2.1.0-avf.1，后端为 AVF，`adb` over `10.42.37.36:5555`）：**蜂巢单 Agent 房间链路完整跑通**（多 Agent 未运行，见本段末）。
+
+- **入口**：设置 › Agent › 蜂巢，页面显示「1 台设备 · 1 个 Agent / 还没有一起做过事」。
+- **建房间**：目标 `count the dart files under lib`、模式「各想各的」、成员 DSH→Mira、权限「每次询问」、工作目录 `/root/workspace`；建好后 Mira 立即开工。
+- **逐条审批**：连点 3 次「允许」，每次都弹出新的审批，命令逐步细化（`ls -la /root/workspace` → `cd /root/workspace; ...` → `find ...`），「每次询问」逐条拦截生效。
+- **房间级放行**：点「本房间放行 Mira」→ 确认弹窗（含「不再提示」）→ 确认后该成员不再询问，直接跑完。
+- **看板与结论**：看板从「0 件做完 1 件」变「1 件做完 1 件」、`都做完了 1/1`，房间给出结论 `zero Dart files under lib — the directory doesn't exist; /root/workspace is empty.`。
+
+本轮设备只装了 DSH 一个 Agent（Claude / Codex / Antigravity / OpenCode / Gemini CLI 全为「未安装」），因此**多 Agent 协同与跨设备蜂群互通未运行**，只验到单 Agent 房间。同一轮真机发现两处蜂巢展示缺陷，已单独记录：[#80](https://github.com/nudtpc632/DshGo-avf/issues/80)（AVF guest 时钟比宿主快 8 小时，时间轴「最近 1 小时 0 条动态」与动态列表全「刚刚」自相矛盾）、[#81](https://github.com/nudtpc632/DshGo-avf/issues/81)（中文界面出现硬编码英文 `it stopped without finishing`）。
+
 ### English
 
 Synced upstream `2.1.0` (`f6dbab98f`…`b7cd893d5`, including upstream's version-bump commit `605d8742f`). Upstream's full 2.1.0 notes live in its own release page; this fork took only the Hive and multi-agent lines, so this section records just what was taken, what was left out, and what was verified.
@@ -63,6 +73,16 @@ What is in this release:
 Host (Windows, Flutter 3.50.3 / Dart 3.14.3): `flutter analyze` reports 0 errors (the 1856 info entries are Flutter 3.50's `material.dart` deprecation notice, which CI's pinned 3.47.7 does not emit); `l10n_merge.py --check`, `guide_sync.py --check`, `make_replay_viewer.py --check`, `sdk/plugin-kit/scripts/sync-skill.mjs --check`, `tooling/check_docs_hygiene.py` and `tooling/check_runtime_bundle.py arm64` all pass.
 
 Node tests: `hive-*.test.mjs`, `room-conformance`, `agent-peers` and `agent-rooms` pass 93 in total; `gateway-*.test.mjs`, `agent-gateway-*`, `agent-peer-*` and `agent-host-gateway-*` pass 39. The full `node --test runtime/tests/*.test.mjs` run has 425 failures on this machine, and none of them traces back to this release: almost all come from a top-level `resolve(process.env.DSH_PREFIX)` receiving `undefined`, and those variables are injected by the `Export the runtime test paths` step in `.github/workflows/ci.yml`, which this machine has no prefix for. `python3 -I runtime/tests/test_patch_dsh.py` reports the same result on `main` (`474ec61da`) as on this branch (24 fail / 4 error), for the same reason: that upstream test wants CI's `DSH_FS_LOCAL_ORIGINAL_JS` and a Linux line-ending environment, and nothing here introduced it.
+
+Device test (GreatWall pd2508 / Android 16 / v2.1.0-avf.1, running on AVF, `adb` over `10.42.37.36:5555`): **the single-agent Hive room path runs end to end** (multi-agent did not run; see the end of this section).
+
+- **Entry**: Settings › Agents › Hive shows "1 device · 1 agent / nothing done together yet".
+- **Opening a room**: goal `count the dart files under lib`, mode "each thinks alone", member DSH→Mira, permission "ask every time", workspace `/root/workspace`; Mira starts as soon as the room opens.
+- **Approval per command**: three taps on "Allow" each raised a new request with a narrower command (`ls -la /root/workspace` → `cd /root/workspace; ...` → `find ...`), so "ask every time" really intercepts command by command.
+- **Allow for the room**: "Allow Mira in this room" opens a confirmation (with a "don't ask again" checkbox); after confirming, that member stops asking and finishes.
+- **Board and conclusion**: the board goes from "0 of 1 done" to "1 of 1 done", `all done 1/1`, and the room concludes `zero Dart files under lib — the directory doesn't exist; /root/workspace is empty.`
+
+This device has only DSH installed (Claude / Codex / Antigravity / OpenCode / Gemini CLI all show "not installed"), so **multi-agent collaboration and the cross-device relay did not run**; only the single-agent room was exercised. The same round found two Hive display defects, filed separately: [#80](https://github.com/nudtpc632/DshGo-avf/issues/80) (the AVF guest clock runs 8 hours ahead of the host, so the timeline says "last hour · 0 events" while every event in the list says "just now") and [#81](https://github.com/nudtpc632/DshGo-avf/issues/81) (the hard-coded English `it stopped without finishing` reaches the Chinese UI).
 
 ## 2.0.0-avf.1 · 2026-12-17
 
