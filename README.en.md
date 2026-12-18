@@ -12,17 +12,17 @@
 >
 > | Line | Current version | Backend | Guest memory | Who it's for |
 > |---|---|---|---|---|
-> | **Mainline** (recommended, Latest) | [v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1) | AVF, kernel from the device virt APEX (microdroid) | **3G** + 2G workspace | Most devices: newest features, most memory; in-app update checks follow this line |
-> | **xkernel variant** (prerelease) | [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) | AVF, kernel **bundled in the APK** (X-Kernel) | **2G** + 1.5G workspace | Compatibility choice when the device APEX lacks a usable guest kernel; same features as mainline, less memory; updates are manual downloads |
+> | **Mainline** (recommended, Latest) | [v2.1.0-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.1.0-avf.1) | AVF, kernel from the device virt APEX (microdroid) | **3G** + 2G workspace | Most devices: newest features, most memory; in-app update checks follow this line |
+> | **xkernel variant** (prerelease) | [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) | AVF, kernel **bundled in the APK** (X-Kernel) | **2G** + 1.5G workspace | Compatibility choice when the device APEX lacks a usable guest kernel; features frozen at 1.8.1, less memory; updates are manual downloads |
 > | **Standard** (legacy, no longer updated) | [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4) | **PRoot ↔ AVF switchable** | phone storage (PRoot) / 2G (AVF) | Devices needing the PRoot-compatible launch; features frozen at 1.6.1, no new upstream syncs |
 >
-> All three lines share **one fixed release key** (since v1.7.0-avf.6): install over each other to switch, data kept. Upgrading from avf.4/avf.5 or an upstream build needs one uninstall first. Mainline and the xkernel variant are functionally identical (same engine, same patch chain); they differ only in kernel source and guest memory.
+> All three lines share **one fixed release key** (since v1.7.0-avf.6): install over each other to switch, data kept. Upgrading from avf.4/avf.5 or an upstream build needs one uninstall first. Mainline and the xkernel variant share an engine and patch chain and differ only in kernel source and guest memory; mainline is now at 2.1.0 while the xkernel variant stays at 1.8.1.
 >
-> **Latest DSHGO-AVF release: [v1.8.1-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1)** (upstream v1.8.1 sync: Companion Porch, 3D Whale Island, SAF directory sharing, major performance work; AVF 2 vCPUs 3GB + 2GB workspace, DSH engine 0.2.2-rc.1)
+> **Latest DSHGO-AVF release: [v2.1.0-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.1.0-avf.1)** (upstream v2.1.0 sync: Agent Hive / swarm multi-agent collaboration, per-seat permissions with centralized approvals, cross-device swarm relay, and multi-agent custom model channels with the loopback gateway; AVF 2 vCPUs 3GB + 2GB workspace, DSH engine 0.3.0-rc.2. No Windows desktop app, no Japanese/Russian/Spanish/Korean, no native plugin slots in this release)
 >
 > | Download | Description |
 > |---|---|
-> | [dsh-go-1.8.1-avf.1-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1/dsh-go-1.8.1-avf.1-arm64-noproot.apk) | **Recommended**: AVF-only, no PRoot, ~945 MB |
+> | [dsh-go-2.1.0-avf.1-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v2.1.0-avf.1/dsh-go-2.1.0-avf.1-arm64.apk) | **Recommended**: AVF-only, no PRoot, ~1.44 GB |
 > | [dsh-go-1.8.1-avf.1-xkernel-arm64-noproot.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v1.8.1-avf.1-xkernel/dsh-go-1.8.1-avf.1-xkernel-arm64-noproot.apk) | Optional variant (prerelease): bundled X-Kernel, no device APEX kernel needed; guest memory 2G (mainline 3G), ~954 MB. See [v1.8.1-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.8.1-avf.1-xkernel) |
 >
 > This release ships only the noproot (AVF-only) APK; for the standard build with the PRoot compatible launch use [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4). ⚠️ From v1.7.0-avf.6 a fixed release key is used, different from avf.4/avf.5: **uninstall first**. avf.6 and later formal releases share this key and install in place with in-app updates.
@@ -53,6 +53,8 @@
 > 🛠 v1.7.0-avf.5 / v1.7.0-avf.6 fix the AVF engine stop/restart crash ([issue #37](https://github.com/nudtpc632/DshGo-avf/issues/37)): avf.4 shipped a stale `libvsock_client.so` missing `shutdownNative`. avf.6 is the formal full-build-chain release: the vsock JNI is rebuilt on every build and APK symbols are gated ([PR #38](https://github.com/nudtpc632/DshGo-avf/pull/38)), with a fixed release key.
 >
 > 🆕 v1.8.1-avf.1: the noproot build goes straight to AVF on first run, no PRoot/AVF backend question ([issue #42](https://github.com/nudtpc632/DshGo-avf/issues/42)); same key as avf.6, installs in place with data kept.
+>
+> 🐝 v2.1.0-avf.1 syncs upstream 2.1.0's **Agent Hive / swarm** and **multi-agent model channels**: agents from different engines (DSH / Claude Code / Codex / ACP) sit as peers, can question each other and form rooms across a phone and several computers (**Split work** and **Think independently** modes), set permissions per seat, and funnel approvals into **Waiting for you**; the channels screen builds your own model mappings and reaches computer agents through the loopback gateway. This release does **not** include the Windows desktop app, Japanese/Russian/Spanish/Korean, or native plugin slots (see the [changelog](docs/changelog.md)).
 >
 > 🔔 From v1.5.0-avf.1, in-app update checks read this repository's releases only and can upgrade in place ([issue #5](https://github.com/nudtpc632/DshGo-avf/issues/5)); upgrading from 1.4.x or an upstream build needs one manual install (different signature: uninstall first).
 >
@@ -107,7 +109,7 @@
 <a id="download"></a>
 <h3 align="center">Download DSHGO-AVF</h3>
 
-<p align="center">Download the DSHGO-AVF build maintained by this repository (currently v2.0.0-avf.1, arm64 noproot; the installed app still displays the name DSH Go). For the PRoot compatible launch use the v1.6.1-avf.4 standard build.</p>
+<p align="center">Download the DSHGO-AVF build maintained by this repository (currently v2.1.0-avf.1, arm64 noproot; the installed app still displays the name DSH Go). For the PRoot compatible launch use the v1.6.1-avf.4 standard build.</p>
 
 <p align="center">
   <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="Download AVF edition from GitHub Releases" src="https://img.shields.io/badge/GitHub%20Releases-Download%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="Upstream original download" src="https://img.shields.io/badge/Upstream%20original-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
