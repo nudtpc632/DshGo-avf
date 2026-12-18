@@ -21,7 +21,7 @@
 
 ### 1.2 WSL2 + Ubuntu 24.04
 
-VM 镜像（`runtime/build-vm-image.sh`）只能在 Linux x86_64 上构建（fakeroot + mkfs.ext4 + aarch64 交叉编译）。
+VM 镜像（`runtime/build-vm-image.sh`）只能在 Linux x86_64 上构建（fakeroot + mkfs.ext4 + aarch64 交叉编译）。不想在本地装 WSL 时，用 VM image 工作流（`gh workflow run vm-image.yml`，产物 `vm-image-arm64-v8a`）拿同一次提交的镜像，解到 `runtime/out-vm/`。
 
 ```powershell
 # 提权启用功能（需要重启一次）
