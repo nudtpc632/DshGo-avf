@@ -47,6 +47,7 @@ export class Neighbours {
       const entry = { node: id, reached: false };
       this.#seen.set(id, entry);
       entry.feed = this.#node.subscribe(`${id}/hive`, {}, entries => this.#told(entry, entries), { onGone: () => { entry.feed = undefined; } });
+      this.#rooms.look?.({ discover: true });
     }
     for (const entry of this.#seen.values()) {
       const reached = this.#node.reaches(entry.node);
@@ -59,7 +60,7 @@ export class Neighbours {
   }
 
   #told(entry, entries) {
-    for (const [, { here, room, nodes }] of entries) {
+    for (const [, { here, room, nodes, deleted }] of entries) {
       if (here?.id && here.id !== this.#rooms.self) {
         const prev = this.#hosts.get(here.id), before = prev?.at;
         if (before && before !== entry) this.#forget(before);
@@ -72,7 +73,8 @@ export class Neighbours {
         if (before !== entry) queueMicrotask(() => this.#rooms.reachChanged(here.id, true));
         else if (freed) queueMicrotask(() => this.#rooms.hostIdle?.(here.id));
       }
-      if (room && nodes?.includes(this.#rooms.self)) this.#rooms.join(room, entry.node);
+      if (room && deleted) this.#rooms.joinIfKnown?.(room, entry.node);
+      else if (room && nodes?.includes(this.#rooms.self)) this.#rooms.join(room, entry.node);
     }
   }
 
@@ -82,7 +84,9 @@ export class Neighbours {
     entry.feed?.close();
     entry.inbox?.close();
     this.#rooms.nodeGone?.(entry.node);
-    this.#node.feeds.delete(`to/${entry.node}`);
+    // The same boot must never send a position twice, even after a long absence.
+    const feed = this.#node.feeds.get(`to/${entry.node}`);
+    if (feed) feed.trim(feed.head);
     this.#seen.delete(entry.node);
     if (this.#hosts.get(entry.host)?.at !== entry) return;
     const { name } = this.#hosts.get(entry.host);
@@ -133,8 +137,8 @@ export class Neighbours {
     const label = there.startsWith('room/') ? this.#rooms.labelOf(there) : known.agents.find(({ id }) => id === agent)?.label;
     // What its host last told of it, as far as it tells: whether it works, and on what.
     const [, room, seat] = /^room\/([^/]+)\/(.+)$/.exec(there) ?? [], session = known.sessions.find(each => (room ? each.room === room && each.seat === seat : each.key === there));
-    const { busy, waiting, doing, still, mode, syntheticBypass } = session ?? {};
-    return label && { key: address, ...(agent ? { agent } : {}), host, label: `${label} on ${known.name}`, ...(this.reaches(host) ? { busy, waiting, doing, still, ...(mode ? { mode } : {}), ...(syntheticBypass ? { syntheticBypass } : {}) } : { out: true }) };
+    const { busy, waiting, doing, still, mode, model, effort, syntheticBypass } = session ?? {};
+    return label && { key: address, ...(agent ? { agent } : {}), host, label: `${label} on ${known.name}`, ...(this.reaches(host) ? { busy, waiting, doing, still, ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(syntheticBypass ? { syntheticBypass } : {}) } : { out: true }) };
   }
 
   /** Our own sessions as others know them. */

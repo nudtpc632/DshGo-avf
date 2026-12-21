@@ -12,19 +12,19 @@
 >
 > | 发行线 | 当前版本 | 运行后端 | guest 内存 | 适合谁 |
 > |---|---|---|---|---|
-> | **主线**（推荐，Latest） | [v2.1.0-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.1.0-avf.1) | AVF，内核来自设备 virt APEX（microdroid） | **3G** + 2G 工作空间 | 绝大多数设备：功能最新、内存最大，App 内「检查更新」跟随此线 |
-> | **xkernel 变体**（prerelease） | [v2.1.0-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.1.0-avf.1-xkernel) | AVF，内核**随 APK 内置**（X-Kernel） | **2G** + 1.5G 工作空间 | 设备 APEX 缺少可用 guest 内核时的兼容选择；功能与主线同步到 2.1.0，内存较小；更新需手动下载 |
+> | **主线**（推荐，Latest） | [v2.2.0-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.2.0-avf.1) | AVF，内核来自设备 virt APEX（microdroid） | **3G** + 2G 工作空间 | 绝大多数设备：功能最新、内存最大，App 内「检查更新」跟随此线 |
+> | **xkernel 变体**（prerelease） | [v2.1.0-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.1.0-avf.1-xkernel) | AVF，内核**随 APK 内置**（X-Kernel） | **2G** + 1.5G 工作空间 | 设备 APEX 缺少可用 guest 内核时的兼容选择；功能停在 2.1.0，内存较小；更新需手动下载 |
 > | **标准版**（旧线，维护停止） | [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4) | **PRoot ↔ AVF 可切换** | 随手机存储（PRoot）/ 2G（AVF） | 需要 PRoot 兼容启动的设备；功能停在 1.6.1，不再同步上游新功能 |
 >
-> 三条线**同一固定发布密钥**（v1.7.0-avf.6 起），可互相覆盖安装切换、数据保留；从 avf.4/avf.5 或上游原版升上来需先卸载一次。主线与 xkernel 变体同引擎、同补丁链，差异只在内核来源与 guest 内存；两条线都已到 2.1.0，功能一致。
+> 三条线**同一固定发布密钥**（v1.7.0-avf.6 起），可互相覆盖安装切换、数据保留；从 avf.4/avf.5 或上游原版升上来需先卸载一次。主线与 xkernel 变体同引擎、同补丁链，差异只在内核来源与 guest 内存；主线已到 2.2.0，xkernel 变体待重建（2.1.0，见 [issue #86](https://github.com/nudtpc632/DshGo-avf/issues/86)）。
 >
-> **DSHGO-AVF 最新发行版：[v2.1.0-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.1.0-avf.1)**（同步上游 v2.1.0：蜂巢 / 蜂群多 Agent 协同、分席位权限与集中审批、跨设备蜂群互通、多 Agent 自定义模型渠道与回环网关；AVF 2 核 3G + 2G 工作空间，DSH 引擎 0.3.0-rc.2。本版不含 Windows 桌面端、日俄西韩四语与原生插件插槽）
+> **DSHGO-AVF 最新发行版：[v2.2.0-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.2.0-avf.1)**（同步上游 v2.2.0：跨网自建盲中继与 WebRTC P2P 直连、NA v1.5 插件全接缝 UI 插槽与外部 Agent 对话页平权、多后端 MCP 共享、插件门控的 Android Root 基建；AVF 2 核 3G + 2G 工作空间，DSH 引擎 0.3.0-rc.2。本版仍不含 Windows / Linux 桌面端、日俄西韩四语与桌面自更新链路）
 >
 > | 下载 | 说明 |
 > |---|---|
-> | [dsh-go-2.1.0-avf.1-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v2.1.0-avf.1/dsh-go-2.1.0-avf.1-arm64.apk) | **推荐**：AVF-only，无 PRoot，约 1.44 GB |
-> | [dsh-go-2.1.0-avf.1-xkernel-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v2.1.0-avf.1-xkernel/dsh-go-2.1.0-avf.1-xkernel-arm64.apk) | 可选变体（prerelease）：内置 X-Kernel，不依赖设备 APEX 内核；guest 内存 2G（主线 3G），约 1.45 GB。见 [v2.1.0-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.1.0-avf.1-xkernel) |
-> | [Gitee 镜像](https://gitee.com/openkylin/dsh-go-avf/releases/tag/v2.1.0-avf.1) | 国内直连可达：版本说明与 `SHA256SUMS`；APK 体积超过 Gitee 附件上限，仍走上方 GitHub 直链或 `gh-proxy.com` 镜像 |
+> | [dsh-go-2.2.0-avf.1-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v2.2.0-avf.1/dsh-go-2.2.0-avf.1-arm64.apk) | **推荐**：AVF-only，无 PRoot，约 1.45 GB |
+> | [dsh-go-2.1.0-avf.1-xkernel-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v2.1.0-avf.1-xkernel/dsh-go-2.1.0-avf.1-xkernel-arm64.apk) | 可选变体（prerelease）：内置 X-Kernel，不依赖设备 APEX 内核；功能停在 2.1.0，guest 内存 2G（主线 3G），约 1.45 GB。见 [v2.1.0-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.1.0-avf.1-xkernel) |
+> | [Gitee 镜像](https://gitee.com/openkylin/dsh-go-avf/releases/tag/v2.2.0-avf.1) | 国内直连可达：版本说明与 `SHA256SUMS`；APK 体积超过 Gitee 附件上限，仍走上方 GitHub 直链或 `gh-proxy.com` 镜像 |
 >
 > 本版只发布 noproot（AVF-only）安装包；需要 PRoot 兼容启动的标准版请使用 [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4)。⚠️ v1.7.0-avf.6 起启用固定发布密钥，与 avf.4/avf.5 签名不同，**需卸载后安装**；avf.6 及之后的正式版同签名，支持覆盖升级与 App 内自更新。
 >
@@ -59,6 +59,7 @@
 >
 > 🐝 v2.1.0-avf.1-xkernel 把 2.1.0 同步到 xkernel 变体：蜂巢 / 蜂群、分席位权限与集中审批、跨设备蜂群互通、多 Agent 模型渠道与回环网关全部与主线一致；guest 内核仍是**随 APK 内置的 X-Kernel**（`openkylin/x-kernel` `4ae603f`，9.0 MB，安装时校验 SHA-256），guest 内存 2G + 1.5G 工作空间。CI 新增 Rust 工具链步骤，内核由 `runtime/xkernel/build.sh` 在 Runner 上从源码构建，产物与镜像同一提交。单 Agent 房间链路已在长城 pd2508 真机跑通（内核 `git_commit=4ae603f`，`cid=2050`）；多 Agent 协同与主线一样待装第二个 Agent。同样**不含** Windows 桌面端、日俄西韩四语与原生插件插槽。
 >
+> 🔗 v2.2.0-avf.1 同步上游 2.2.0 的**跨网协同**与**插件自由度**：新增零依赖加密盲中继（`services/gateway-relay`，Node 22 / Docker 与 Cloudflare Workers 两种部署）与 WebRTC P2P 直连升级，配对链接可携带中继地址（`&r=`）；手机按主机公钥统一合并局域网与跨网主机，按「局域网 → 自建中继 / P2P → DSH Remote」回退。插件侧升到 **NA v1.5**：设置分组、对话顶栏、空态起始卡、快捷面板、抽屉、终端工具条、概览卡与文件 / 产物 / Diff 上下文全部可挂载，外部 Agent（Claude Code / Codex / ACP）对话页与原生 Agent 平权，新增声明式主题包（WCAG 4.5:1 对比度兜底）与离线轻沙箱画布。此外 `dsh-go-bridge` 的手机操控 MCP 与插件 MCP 打通，外部后端均可调用；Android Root 只做**插件门控基建**，App 不自带、不默认开启。本版仍**不含** Windows / Linux 桌面端、日俄西韩四语与桌面自更新链路（见[更新日志](docs/changelog.md)）。
 > 🔔 自 v1.5.0-avf.1 起，App 内「检查更新」只认本仓库 Releases，可直接在 App 内升级（[issue #5](https://github.com/nudtpc632/DshGo-avf/issues/5)）；从 1.4.x 或上游原版升上来需手动安装一次（签名不同需先卸载）。
 >
 <hr>
@@ -112,7 +113,7 @@
 <a id="download"></a>
 <h3 align="center">下载 DSHGO-AVF</h3>
 
-<p align="center">下载本仓库维护的 DSHGO-AVF 安装包（当前 v2.1.0-avf.1，arm64 noproot 版；安装后仍显示应用名 DSH Go）。需要 PRoot 兼容启动请使用 v1.6.1-avf.4 标准版。</p>
+<p align="center">下载本仓库维护的 DSHGO-AVF 安装包（当前 v2.2.0-avf.1，arm64 noproot 版；安装后仍显示应用名 DSH Go）。需要 PRoot 兼容启动请使用 v1.6.1-avf.4 标准版。</p>
 
 <p align="center">
   <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="从 GitHub Releases 下载 AVF 版" src="https://img.shields.io/badge/GitHub%20Releases-%E4%B8%8B%E8%BD%BD%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="上游原版下载" src="https://img.shields.io/badge/%E4%B8%8A%E6%B8%B8%E5%8E%9F%E7%89%88-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
