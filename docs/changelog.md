@@ -2,11 +2,85 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
-## 未发布 · Unreleased
+## 2.2.0-avf.1 · 2026-12-21
 
-暂无。
+### 中文
 
-None yet.
+同步上游 `2.2.0`（`b7cd893d5`…`8e5304517`，含 `e510422ce release: 2.2.0`，共 37 个提交）。上游完整说明见上游发版页；本仓库只取蜂巢 / 跨网协同、插件生态与 Android Root 基建三条线，下面只记取用范围、排除项与验证。
+
+本版**不含以下上游内容**：
+
+- **不含 Windows 桌面端与新增的 Linux 桌面端**：`app/lib/desktop/` 的 Dart 层与 4 个依赖仍随上游保留（三端 `isDesktop` 恒为 `false`），Windows runner 与桌面打包脚本仍未引入；上游本版新增的 AppImage 打包、`.github/workflows/desktop-linux.yml` 与桌面自更新通道**未取**，因此没有 `dsh-go-linux-x64` / `dsh-go-windows-x64` 发行包，`release.dart` 的 `desktopAsset` 与 `update_sheet.dart` 的 8 处 `desktopInstaller` 安装分支已随本版删除。
+- **不含日 / 俄 / 西 / 韩四语**（`08231b70d`）与上游的六语 README（`9238e7d82`）：l10n 仍是中英两语，`LANGS = ('zh', 'en')`。
+- **不含桌面端专属条目**：内置 DSH Remote 的桌面 `agent-host` 集成、桌面 SSH 主机卡片、桌面文件能力与桌面工作区选择兜底修复都不在（移动端对应的中继与 SSH 编辑入口保留了）。
+
+本版内容：
+
+- **免登录自建盲中继与 WebRTC P2P 直连**：新增 `services/gateway-relay/`（21 个文件，Node 22 / Docker 与 Cloudflare Workers Durable Objects 两套运行时），端到端 Noise IK 加密透传，中继节点不可见明文；配对链接支持 `&r=` 携带中继地址并支持配对后修改；跨网连通后在加密通道内自动升级为 WebRTC DataChannel P2P。设计见 `docs/design/gateway-relay.md`。
+- **同公钥统一路由与多源蜂巢**：按主机身份公钥自动合并局域网配对电脑与同机远程主机，按「局域网 → 自建中继 / P2P → DSH Remote」回退；单码统一扫描、离线主机移除、局域网与跨网可见范围标识。鸿蒙端保持纯中继路径。
+- **多实例成员、按席位模型与思考深度**（`c33f6cf18`）：蜂巢房间支持同一 Agent 的多个实例座位，每席位独立模型、思考深度与工作区；`8e5304517` 把伴侣小屋接进蜂巢超管控制台。新增 `app/lib/ui/hive/{hive_member_config_sheet,room_actions}.dart` 与 `app/lib/ui/companion/companion_hive_*.dart`。
+- **中继流控死锁与远程重连修复**（`823f6fb4f`）：修复中继在背压下双向等待导致的死锁，以及远程会话重连后状态不同步。
+- **NA v1.5 插件协议**（`64a9e4fd2`）：全接缝原生 UI 插槽（设置中心分组、对话顶栏、空态起始卡、快捷面板、侧边抽屉、终端工具条、概览卡、文件 / 产物 / Diff 上下文），外部 Agent 对话页原生槽位平权，`attach` / 带参 `open` / `prompt` 效果，生命周期钩子，可选发送前钩子（默认关闭、超时放行），插件私有 KV，声明式主题包（全仓 WCAG 4.5:1 对比度兜底），离线轻沙箱画布（无 WebView 平台回退原生面板）。新增 `app/lib/ui/plugins/native/` 10 个接缝 widget、`app/lib/ui/plugins/canvas/` 4 个文件与 `app/lib/themes/{plugin_theme_mapper,theme_contrast_guard}.dart`。
+- **多后端 MCP 共享**（`5bde5690a`）：手机操控 MCP（`phone`）与插件注册的 MCP 服务共享给 Claude Code、Codex、Antigravity、Gemini、OpenCode、Qwen 及自定义 ACP 后端。
+- **插件门控的 Android Root 基建（随包携带、默认不开启）**：应用侧新增 Root 通道 `app/lib/root/{root_channel,root_terminal_backend}.dart`、Kotlin 七个类（`RootAccessGate` / `RootConfirmation` / `RootController` / `RootFsService` / `RootGuest` / `RootHostBridge` / `SelfUpdateRoot`）与 `runtime/root-pty/` 编出的 `libdsh-pty.so`。Root 能力严格挂在插件门控之后：对应插件被停用、卸载或进入安全模式立即回收全部授权与进程，`localRootUnlockedProvider` 默认 `false`，更新页的 `UpdateInstallRoute.root` 只在 Root 解锁时出现。DSH Go 本身不附带 Root 能力；本机真机测试未解锁 Root，该路径**未运行**。
+- **随本版带入的上游修复**：外部 Agent 活跃回合的停止键（日志裁剪或状态同步遗漏导致误回 idle）、DeepSeek 缺 API Key 时一键切账号线路。桌面工作区选择兜底修复未取（无桌面端）。
+
+`app/lib/l10n/gen/` 仍不追踪（#58 阶段 A），l10n 由 112 parts / 11822 keys 重新生成。`runtime/patches/` 与 `runtime/locks/` 上游本轮零改动，补丁链指纹未变。
+
+#### 验证情况
+
+主机（Windows 11，Flutter 3.50.3 / Dart 3.14.3，CI 固定 3.47.7）：`flutter analyze` 0 error / 0 warning（1939 条 info 全是 Flutter 3.50 对 `material.dart` 的弃用提示，CI 的 3.47.7 不报）；`l10n_merge.py --check`、`guide_sync.py --check`、`make_replay_viewer.py --check`、`sdk/plugin-kit/scripts/sync-skill.mjs --check`、`tooling/check_docs_hygiene.py`、`tooling/check_runtime_bundle.py arm64` 全通。
+
+单包回归：`services/gateway-relay` 21 通过；`sdk/plugin-kit` 142 通过 / 13 跳过 / 0 失败；`packages/dsh_client` `+3220 ~58`（2 条并发用例在全量并发下偶发失败，单独重跑通过）；`packages/dsh_remote` `+877 ~4 / 0 失败`；`packages/dsh_tavern` `+3805 ~6`（6 条跳过），全绿。
+
+桥与补丁（本机基线对照，不代真机）：`node --test runtime/tests/*.test.mjs` 本分支 1628 通过 / 424 失败 / 22 取消 / 813 跳过；同一台机器上 fork 的 `8c8316883` 检出为 1411 / 423 / 22 / 813。失败**用例名**集合多出 7 条（`agent-host-backends` 的 3 条 `no reply to open`、`agent-host-decouple`、`agent-host-dsh`、`agent-host-remote`、`agent-host-feed-compaction` 各 1 条），逐个单独重跑全部通过（11/11、10/10、7/7、18/18、6/6），是 Windows 上并行跑 2874 条用例的端口/时序抖动，不是本版引入。`python3 -I runtime/tests/test_patch_dsh.py` 本分支 23 失败 / 11 错误，与 `8c8316883` 的失败**用例名集合逐条相同**（34 条），差异只在分组：上游这条测试要 CI 注入的 `DSH_FS_LOCAL_ORIGINAL_JS` 和 Linux 行尾环境。
+
+`flutter test test/{update,hive,remote,root,plugins}`：`+2346 ~143 -150`。150 条失败逐条归因后没有一条指向本版代码：约 103 条是 golden 像素差（本机 Noto CJK 与 CI 的 `fonts-noto-cjk` 不同版本，`DSH_TEST_FONT_DIR` 只能换字体不能换字形）；`test/remote/` 用 `Link.createSync` 在 Windows 普通权限下报 `errno 1314`；`plugin_view_styles_parity_test` 需要 `node` 在 PATH 且 stdout 是 UTF-8，本机代码页 936 把 JSON 里的中文读成乱码；`local_plugin_archive_test` 期望 `/` 而 Windows 给 `\`；`update_discard_test` 的 HTTP 字节计数差 1。另有 `plugin_initial_refresh_test` 的 1 条未到期定时器失败在本分支与 `8c8316883` 上表现一致（该文件未随本版改动，单独跑也失败），属既有问题。
+
+构建产物：`tooling/build-apk.sh -f arm64 --release --no-companion --no-star -- --android-skip-build-dependency-validation` 产出 `app-arm64-release.apk`（1,441,540,817 B，`versionName 2.2.0` / `versionCode 12210903`，`minSdk 26`，`arm64-v8a`）。`--android-skip-build-dependency-validation` 是本机构建机 AGP 9.1.0 低于 Flutter 3.50.3 要求的 9.1.1 才需要，CI 不用。
+
+真机（GreatWall `pd2508`，Android 16 / SDK 36，arm64-v8a，userdebug，`adb` over `10.42.37.36:5555`，AVF 后端，2026-12-21 09:46 安装）：**单 Agent 蜂巢房间全流程跑通**——设置 → Agent → 蜂巢显示「1 台设备 · 1 个 Agent / 还没有一起做过事」；建房间（目标 `ls /root/workspace`、`count the dart files under lib`）后「每次询问」逐条拦截命令，「在此房间内允许」确认后成员跑完，看板从 0/1 走到 1/1，结论给出真实答案。**多实例座位路径未通过**：两个 DSH 座位开工时弹「没有送到：text and agents are required」，见下方已知问题。Root 路径未解锁，**未运行**；跨网自建中继与 WebRTC P2P 需要两台主机，**未运行**；鸿蒙与 iOS 本轮未构建。
+
+已知问题（随本版发布，另行跟踪）：随包的 AVF guest 镜像里 `dsh-go-bridge` 仍是 0.4.0，而客户端本版按新协议发 `members`，0.4.0 的 `room-open` 只认 `agents`，于是多座位房间在真机上必然报错。`runtime/out-vm` 是本机构建产物、不入库，本机构建机没有 WSL/Docker，重建 ext4 需要 `vm-image.yml` 在 Linux 上跑一遍；这条链路修好前，`v2.2.0-avf.1` 的多 Agent 座位功能在真机上不可用，单 Agent 房间不受影响。
+
+### English
+
+Synced upstream `2.2.0` (`b7cd893d5`…`8e5304517`, including `e510422ce release: 2.2.0`, 37 commits). Upstream's full notes live on its own release page; this fork took only the Hive / cross-network line, the plugin ecosystem and the Android Root foundation, so this section records just what was taken, what was left out, and what was verified.
+
+This release does **not** include:
+
+- **No Windows desktop app and no new Linux desktop app**: `app/lib/desktop/` and its four dependencies are kept as upstream ships them (`isDesktop` stays `false` on all three targets) and the Windows runner and desktop packaging scripts are still not pulled in; upstream's new AppImage packaging, `.github/workflows/desktop-linux.yml` and the desktop self-update path are **not taken**, so there is no `dsh-go-linux-x64` or `dsh-go-windows-x64` artifact, and `release.dart`'s `desktopAsset` together with the eight `desktopInstaller` install branches in `update_sheet.dart` are removed in this release.
+- **No Japanese / Russian / Spanish / Korean** (`08231b70d`) and no six-language README (`9238e7d82`): l10n stays bilingual, `LANGS = ('zh', 'en')`.
+- **No desktop-only entries**: the desktop `agent-host` integration for built-in DSH Remote, the desktop SSH hosts card, desktop file capabilities and the desktop workspace-picker fallback are not here (the mobile-side relay and SSH editing entries are kept).
+
+What is in this release:
+
+- **Account-free self-hosted blind relay and WebRTC P2P**: adds `services/gateway-relay/` (21 files, Node 22 / Docker and Cloudflare Workers Durable Objects runtimes) with end-to-end Noise IK encrypted passthrough, so the relay never sees plaintext; pairing links carry the relay address via `&r=` and can be edited after pairing; once cross-network connectivity is up, the encrypted channel upgrades itself to a WebRTC DataChannel. Design notes: `docs/design/gateway-relay.md`.
+- **Unified public-key routing and multi-source Hives**: hosts merge by identity public key so LAN-paired computers and same-machine remote hosts land in one list, with `LAN → self-hosted relay / P2P → DSH Remote` fallback, unified single-code scanning, offline host removal and clear LAN vs. cross-network indicators. HarmonyOS stays on the pure relay path.
+- **Multiple member instances with per-seat model and thinking depth** (`c33f6cf18`): a Hive room can seat several instances of the same agent, each with its own model, thinking depth and workspace; `8e5304517` wires the companion house into the Hive super-agent console. New files: `app/lib/ui/hive/{hive_member_config_sheet,room_actions}.dart` and `app/lib/ui/companion/companion_hive_*.dart`.
+- **Relay flow-control deadlock and remote reconnect fixes** (`823f6fb4f`): the relay no longer deadlocks when both sides wait under backpressure, and remote sessions no longer come back with stale state.
+- **NA v1.5 plugin protocol** (`64a9e4fd2`): full native UI seams (settings groups, chat header, empty-state starters, quick panel, side drawer, terminal toolbar, overview card, file / artifact / diff contexts), UI parity for external-agent chats, `attach` / parameterized `open` / `prompt` effects, lifecycle hooks, an opt-in before-send hook (off by default, fail-open), private plugin KV, declarative theme packs with repo-wide WCAG 4.5:1 contrast guards, and offline light-sandbox canvases that fall back to a native panel where WebView is unavailable. New files: ten seam widgets under `app/lib/ui/plugins/native/`, four under `app/lib/ui/plugins/canvas/`, and `app/lib/themes/{plugin_theme_mapper,theme_contrast_guard}.dart`.
+- **Multi-backend MCP sharing** (`5bde5690a`): the phone-control MCP (`phone`) and plugin-registered MCP servers are shared with Claude Code, Codex, Antigravity, Gemini, OpenCode, Qwen and custom ACP backends.
+- **Plugin-gated Android Root foundation (shipped, off by default)**: the app side adds a Root channel (`app/lib/root/{root_channel,root_terminal_backend}.dart`), seven Kotlin classes (`RootAccessGate` / `RootConfirmation` / `RootController` / `RootFsService` / `RootGuest` / `RootHostBridge` / `SelfUpdateRoot`) and `libdsh-pty.so` built from `runtime/root-pty/`. Root access sits strictly behind plugin gating: disabling or uninstalling the plugin, or entering Safe Mode, tears down every grant and process immediately; `localRootUnlockedProvider` defaults to `false`, and `UpdateInstallRoute.root` only appears once Root is unlocked. DSH Go itself bundles no Root capability; the device test below did not unlock Root, so that path **did not run**.
+- **Upstream fixes that come along**: the stop button staying available on active external-agent turns (a turn could drop back to `idle` after feed compaction or a state-sync gap) and the one-tap DeepSeek account switch on a missing API key. The desktop workspace-picker fallback is not taken (no desktop app).
+
+`app/lib/l10n/gen/` stays untracked (#58 phase A); l10n is regenerated from 112 parts / 11822 keys. Upstream touched neither `runtime/patches/` nor `runtime/locks/` this round, so the patch-chain fingerprints are unchanged.
+
+#### Testing
+
+Host (Windows 11, Flutter 3.50.3 / Dart 3.14.3; CI pins 3.47.7): `flutter analyze` reports 0 errors / 0 warnings (the 1939 info entries are all Flutter 3.50's `material.dart` deprecation notices, which CI's 3.47.7 does not emit); `l10n_merge.py --check`, `guide_sync.py --check`, `make_replay_viewer.py --check`, `sdk/plugin-kit/scripts/sync-skill.mjs --check`, `tooling/check_docs_hygiene.py` and `tooling/check_runtime_bundle.py arm64` all pass.
+
+Per-package regressions: `services/gateway-relay` 21 pass; `sdk/plugin-kit` 142 pass / 13 skip / 0 fail; `packages/dsh_client` `+3220 ~58` (2 concurrency cases flake under the full parallel run and pass on their own); `packages/dsh_remote` `+877 ~4 / 0 fail`; `packages/dsh_tavern` `+3805 ~6` (6 skipped), all green.
+
+Bridge and patches (local baseline comparison, no device claim): `node --test runtime/tests/*.test.mjs` gives 1628 pass / 424 fail / 22 cancelled / 813 skipped on this branch, versus 1411 / 423 / 22 / 813 for the fork's `8c8316883` checked out on the same machine. The set of failing **test names** grows by 7 (`agent-host-backends` has 3 `no reply to open`, and `agent-host-decouple`, `agent-host-dsh`, `agent-host-remote` and `agent-host-feed-compaction` have 1 each); every one of them passes when its file runs alone (11/11, 10/10, 7/7, 18/18, 6/6), so this is port and timing flakiness from running 2874 cases in parallel on Windows, not something this release introduced. `python3 -I runtime/tests/test_patch_dsh.py` reports 23 failures / 11 errors on this branch with the **exact same 34 failing test names** as `8c8316883`; only the fail/error split differs, because that upstream test wants the `DSH_FS_LOCAL_ORIGINAL_JS` that CI injects and a Linux line-ending environment.
+
+`flutter test test/{update,hive,remote,root,plugins}`: `+2346 ~143 -150`. None of the 150 failures traces to this release's code: about 103 are golden pixel diffs (this machine's Noto CJK is a different version than CI's `fonts-noto-cjk`; `DSH_TEST_FONT_DIR` swaps the font file, not the glyphs); `test/remote/` hits `errno 1314` from `Link.createSync` under ordinary Windows privileges; `plugin_view_styles_parity_test` needs `node` on PATH **and** UTF-8 stdout, and code page 936 turns the Chinese in its JSON into mojibake; `local_plugin_archive_test` expects `/` where Windows produces `\`; `update_discard_test` is off by one on an HTTP byte count. Separately, the one `plugin_initial_refresh_test` pending-timer failure reproduces both on this branch and on `8c8316883` (that file is untouched by this release and fails when run alone), so it is pre-existing.
+
+Build artifact: `tooling/build-apk.sh -f arm64 --release --no-companion --no-star -- --android-skip-build-dependency-validation` produced `app-arm64-release.apk` (1,441,540,817 B, `versionName 2.2.0` / `versionCode 12210903`, `minSdk 26`, `arm64-v8a`). The `--android-skip-build-dependency-validation` flag is only needed here because this build machine's AGP 9.1.0 is below the 9.1.1 that Flutter 3.50.3 requires; CI does not need it.
+
+Device test (GreatWall `pd2508`, Android 16 / SDK 36, arm64-v8a, userdebug, `adb` over `10.42.37.36:5555`, AVF backend, installed 2026-12-21 09:46): **the single-agent Hive room path runs end to end** 鈥?Settings 鈫?Agents 鈫?Hive shows "1 device 路 1 agent / nothing done together yet"; after opening rooms (goal `ls /root/workspace`, then `count the dart files under lib`), "ask every time" intercepts the agent's commands one by one, "allow in this room" lets the member finish, the board goes from 0/1 to 1/1 and the room concludes with a real answer. **The multi-instance seat path does not pass**: with two DSH seats started together the app shows "not delivered: text and agents are required"; see the known issue below. Root was never unlocked, so that path **did not run**; the self-hosted relay and WebRTC P2P need two hosts and **did not run**; HarmonyOS and iOS were not built this round.
+
+Known issue (shipping with this release, tracked separately): the bundled AVF guest image still carries `dsh-go-bridge` 0.4.0, while this release's client sends `members`, and 0.4.0's `room-open` only reads `agents` 鈥?so a multi-seat room always fails on device. `runtime/out-vm` is a build-machine artifact and is not tracked, and this build machine has neither WSL nor Docker, so rebuilding the ext4 needs `vm-image.yml` to run on Linux. Until that chain is fixed, the multi-agent seat feature in `v2.2.0-avf.1` is unusable on device; single-agent rooms are unaffected.
 
 ## 2.1.0-avf.1 · 2026-12-18
 

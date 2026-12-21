@@ -19,6 +19,7 @@ import '../usage/usage_net.dart' show UsageDeviceChannel;
 import 'android_features.dart' show operatingSystemProvider;
 import 'app_info.dart';
 import 'artifacts.dart';
+import 'root_state.dart' show localRootUnlockedProvider;
 
 /// In-app updates: daily check of our release copy and GitHub Releases (with
 /// mirror fallback), a delta patch or the whole APK with resume, SHA-256
@@ -358,6 +359,13 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   @override
   AppUpdateState build() {
     ref.onDispose(() => _cancel?.cancel());
+    // The Root plugin went away: back to the normal installer, unless an
+    // install is under way or still being verified (its result is kept).
+    ref.listen(localRootUnlockedProvider, (_, unlocked) {
+      if (!unlocked && !state.busy && state.installRoute == UpdateInstallRoute.root) {
+        state = state.copyWith(installRoute: UpdateInstallRoute.system, privilegedErrorCode: () => null);
+      }
+    });
     _loading = _load();
     if (_noticeOnly) {
       return AppUpdateState(
@@ -435,6 +443,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   void selectInstallRoute(UpdateInstallRoute route) {
     if (_noticeOnly) return;
     if (state.busy || state.loadingInstallStatus) return;
+    if (route == UpdateInstallRoute.root && !ref.read(localRootUnlockedProvider)) return;
     state = state.copyWith(installRoute: route, privilegedErrorCode: () => null);
     if (route != UpdateInstallRoute.system) unawaited(refreshInstallStatus());
   }
@@ -483,7 +492,11 @@ class AppUpdateController extends Notifier<AppUpdateState> {
         _run++;
         _reconcileRead++;
         state = state.copyWith(
-          selfUpdate: pending, task: _apk?.isFor(state) == true ? UpdateTaskPhase.ready : UpdateTaskPhase.idle,
+          selfUpdate: pending,
+          installRoute: state.installRoute == UpdateInstallRoute.root && !ref.read(localRootUnlockedProvider)
+              ? UpdateInstallRoute.system
+              : null,
+          task: _apk?.isFor(state) == true ? UpdateTaskPhase.ready : UpdateTaskPhase.idle,
           problem: () => null, privilegedErrorCode: () => null,
         );
       }
@@ -539,9 +552,14 @@ class AppUpdateController extends Notifier<AppUpdateState> {
       );
     }
     if (!ref.mounted || read != _reconcileRead || run != _run) return;
+    final reconciledRoute = pending.backend == UpdateInstallRoute.root &&
+            !pending.unresolved &&
+            !ref.read(localRootUnlockedProvider)
+        ? UpdateInstallRoute.system
+        : pending.backend;
     state = state.copyWith(
       selfUpdate: pending,
-      installRoute: pending.backend,
+      installRoute: reconciledRoute,
       task: pending.unresolved ? UpdateTaskPhase.installing : UpdateTaskPhase.failed,
       problem: () => pending.unresolved ? null : UpdateProblem.installFailed,
       privilegedErrorCode: () => pending.errorCode,
@@ -710,20 +728,23 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     return state.check;
   }
 
+  ReleaseAsset? _assetOf(ReleaseInfo? release) =>
+      release == null ? null : release.apkFor(state.flavor, noproot: state.noproot);
+
   /// [b] (a check's answer) against [a] (the offer on screen), for this
-  /// device's APK. The digest on screen includes one a download pinned there.
+  /// device's installer asset. The digest on screen includes one a download pinned there.
   _Answer _compare(ReleaseInfo? a, ReleaseInfo? b) {
     if (a == null || b == null) return a == null && b == null ? _Answer.same : _Answer.changed;
     if (a.version.toString() != b.version.toString()) return _Answer.changed;
-    final x = a.apkFor(state.flavor, noproot: state.noproot);
-    final y = b.apkFor(state.flavor, noproot: state.noproot);
+    final x = _assetOf(a);
+    final y = _assetOf(b);
     if (x == null || y == null) return x == null && y == null ? _Answer.same : _Answer.changed;
     if (x.name != y.name) return _Answer.changed;
     if (x.sha256 != null && y.sha256 != null && x.sha256 != y.sha256) return _Answer.conflict;
     return _Answer.same;
   }
 
-  /// [offer] (the same APK as on screen) with the digest on screen when it
+  /// [offer] (the same asset as on screen) with the digest on screen when it
   /// names none itself.
   ReleaseInfo? _keepDigest(ReleaseInfo? offer) {
     final flavor = state.flavor;
@@ -1014,6 +1035,11 @@ class AppUpdateController extends Notifier<AppUpdateState> {
 
   Future<void> install({UpdateInstallRoute route = UpdateInstallRoute.system, int? port}) async {
     if (_noticeOnly) return;
+    // Not only hidden in the sheet: refused here while Root is locked.
+    if (route == UpdateInstallRoute.root && !ref.read(localRootUnlockedProvider)) {
+      state = state.copyWith(privilegedErrorCode: () => 'rootPluginRequired');
+      return;
+    }
     final apk = _apk;
     if (!ref.mounted || apk == null || state.busy) return;
     if (!apk.isFile(state)) {

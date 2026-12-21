@@ -30,8 +30,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, constants, statSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { delimiter, isAbsolute, join } from 'node:path';
-import { bundledClaude, useInstalledClaudeSdk } from './claude-sdk.js';
+import { isAbsolute, join } from 'node:path';
+import { bundledClaude, claudeSdkInstalledVersion, useInstalledClaudeSdk } from './claude-sdk.js';
+import { CliEnvironmentManager, fallbackLocateExecutable, normalizeEnv, pathKeyOf, splitPathEnv } from './cli-env.js';
+import { CliPaths } from './cli-paths.js';
+import { WslScanner, indexWslMatches } from './wsl-scan.js';
 import { installationOf, installAgent } from './agent-install.js';
 import { CustomAcpAgents, customAgentRow } from './custom-acp.js';
 import { cleanAgentDiagnostic } from './diagnostics.js';
@@ -68,6 +71,8 @@ const RELAYED_FEED = /^(?:hive$|talk$|t\/|to\/)/;
 const DETECT_TTL_MS = 30_000;
 const DETECT_TIMEOUT_MS = 20_000;
 const PHONE_ACP_DETECT_TIMEOUT_MS = 45_000;
+const ENV_REFRESH_DEBOUNCE_MS = 2_000;
+const TIMED_OUT = Symbol('timed-out');
 const MAX_LOG = 20_000;
 const CLOSED_LOGS = 16, CLOSED_LOG_MESSAGES = 50;
 const MAX_IMAGES = 200;
@@ -79,6 +84,10 @@ const CONTEXT_MOVES = new Set(['turn.end', 'compaction.end', 'model.changed']);
 const notesOf = event => {
   switch (event.type) {
     case 'assistant.delta': return { k: `a/${event.attemptId}` };
+    case 'assistant.message':
+      return event.parentCallId === undefined && event.attemptId !== undefined && event.canonical !== false
+        ? { x: `a/${event.attemptId}` }
+        : undefined;
     case 'assistant.attempt.end': return { x: `a/${event.attemptId}` };
     case 'tool.output': return { k: `o/${event.parentCallId ?? ''}/${event.callId}` };
     case 'tool.result': return { x: `o/${event.parentCallId ?? ''}/${event.callId}` };
@@ -120,15 +129,15 @@ const commandsOf = async capabilities => (capabilities.commands === undefined ? 
 const DSH_AGENT = { key: 'dsh', label: 'DSH', command: 'dsh', args: ['--profile', 'acp'], versionArgs: ['--version'], hint: 'Install DSH: npm i -g @deepseek-ai/dsh' };
 
 /** Synchronous PATH/file existence check without spawning the CLI. */
-function commandExistsOnPath(command) {
+function commandExistsOnPath(command, env = process.env) {
   const candidates = [];
   if (isAbsolute(command) || command.includes('/') || command.includes('\\')) {
     candidates.push(command);
   } else {
     const names = process.platform === 'win32'
-      ? (/\.(?:exe|cmd|bat)$/i.test(command) ? [command] : [`${command}.exe`, `${command}.cmd`, `${command}.bat`, command])
+      ? (/\.(?:exe|cmd|bat|ps1)$/i.test(command) ? [command] : [`${command}.exe`, `${command}.cmd`, `${command}.bat`, `${command}.ps1`, command])
       : [command];
-    for (const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+    for (const dir of splitPathEnv(env[pathKeyOf(env)] ?? '')) {
       for (const name of names) candidates.push(join(dir, name));
     }
   }
@@ -154,6 +163,11 @@ export class AgentHub {
   #tokens;
   #custom;
   #settings;
+  #settingsSynced = false;
+  #scanWsl = true;
+  #cliPaths;
+  #cliEnv;
+  #wslScanner;
   #sessionModes;
   #detected = new Map();
   #detecting = new Set();
@@ -168,13 +182,25 @@ export class AgentHub {
   #slotWaiters = new Set(); // peer/room opens waiting for a busy session to finish and free a #maxLive slot
   #waitingRequesters = new Map(); // requesterKey -> count of in-flight slot waits (breaks mutual peer slot deadlock)
   #uncleaned = new Set(); // StagedImages of retired sessions whose removal failed
+  #uncleanedUploads = new Set();
   #installing = new Map();
+  #installTimeoutMs;
   #stopInstall = new AbortController();
-  #login = new AgentLogin({ onComplete: id => {
-    if (id === 'acp:agy') this.#agyOauthStatus = undefined;
-    this.#invalidateDetection(id);
-    this.#catalogs.delete(id);
-  }, bundledClaude: () => bundledClaude(this.#dataRoot) });
+  #login = new AgentLogin({
+    onComplete: id => {
+      if (id === 'acp:agy') this.#agyOauthStatus = undefined;
+      this.#invalidateDetection(id);
+      this.#catalogs.delete(id);
+    },
+    bundledClaude: () => bundledClaude(this.#dataRoot),
+    resolveOverride: id => this.#cliPaths.getSync(id),
+    resolveEnv: () => {
+      const rawPath = process.env[pathKeyOf(process.env)] ?? '';
+      const delta = rawPath === '' ? {} : this.#cliEnv.cachedDelta();
+      return Object.keys(delta).length > 0 ? normalizeEnv(process.env, delta) : process.env;
+    },
+    locateExecutable: () => (typeof this.#vendor?.locateExecutable === 'function' ? this.#vendor.locateExecutable : undefined),
+  });
   #reaper;
   #load;
   #gatewayFactory;
@@ -183,11 +209,15 @@ export class AgentHub {
   #pinnedGatewayRoutes = new Map(); // backendId -> pre-switch gateway route snapshot kept alive for running gateway sessions
   #backendMap;
   #specs = new Map();
+  #baseCommands = new Map();
   #agyOauthStatus;
   #mcpServers;
+  #mcpLenders;
+  #onSessionEvent;
   #mcpKeys = new Map(); // hub key -> the MCP key its reopened sessions keep
   #channels;
   #channelOps = Promise.resolve(); // one channel change at a time: each reads, then writes, several stores
+  #prefsOps = new Map(); // backendId -> tail promise serializing non-ephemeral backend prefs preservation
   #disposed = false;
   #peers; // how its sessions talk to each other, when the host lets them
   #peerServer;
@@ -208,19 +238,28 @@ export class AgentHub {
 
   /**
    * `mcpServers(cwd, key)`: MCP servers a session opened in `cwd` gets (ask_dsh); `key` survives reopening it in this hub.
+   * `mcpLenders`: optional per-session MCP lenders with lifecycle hooks (`lend(cwd, mcpKey)` -> `{ servers, bind?, onTurnStart?, onTurnEnd?, onCancel?, end? }`).
    * `peers`: its sessions may talk to each other, and to those of these further drivers (peers.js).
    */
-  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, load, gatewayFactory, mcpServers, peers } = {}) {
+  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, installTimeoutMs, load, gatewayFactory, mcpServers, mcpLenders, onSessionEvent, peers, cliEnv, wslScanner } = {}) {
     // Native phone launchers set these paths; an observer's platform cannot identify this host.
     this.#phone = Boolean(process.env.DSH_GO_RUNTIME_ROOT?.trim() || process.env.DSH_GO_OHOS_NATIVE_LIBRARY_DIR?.trim());
     // Phone launchers run inside the OS app sandbox, even when parent Node has a non-root UID
     // (Android Direct mode spawns native CLIs under proot -0 fake root). Claude Code refuses
     // bypassPermissions under UID 0 unless IS_SANDBOX is set.
-    if (this.#phone) process.env.IS_SANDBOX ??= '1';
+    if (this.#phone) {
+      process.env.IS_SANDBOX ??= '1';
+      // Phone handoff waits up to 11 min; raise Claude CLI's MCP tool timeout without setting server.env.
+      process.env.MCP_TOOL_TIMEOUT ??= '660000';
+    }
     this.#dataRoot = dataRoot;
     this.#custom = new CustomAcpAgents(dataRoot);
+    this.#cliPaths = new CliPaths(dataRoot);
+    this.#cliEnv = cliEnv ?? new CliEnvironmentManager();
+    this.#wslScanner = wslScanner ?? new WslScanner({ dataRoot });
     this.#logger = logger;
     this.#appVersion = appVersion;
+    this.#installTimeoutMs = installTimeoutMs;
     this.#maxLive = maxLive ?? (this.#phone ? 2 : 4);
     this.#idleMs = idleMs ?? (this.#phone ? 10 : 30) * 60_000;
     this.#settings = new SessionSettings(dataRoot, { idleMinutes: this.#idleMs / 60_000, maxLive: this.#maxLive });
@@ -228,6 +267,8 @@ export class AgentHub {
     this.#load = load ?? (() => import(VENDOR.href));
     this.#gatewayFactory = gatewayFactory ?? (() => import('./gateway.js'));
     this.#mcpServers = mcpServers;
+    this.#mcpLenders = Array.isArray(mcpLenders) ? mcpLenders.filter(lender => typeof lender?.lend === 'function') : [];
+    this.#onSessionEvent = typeof onSessionEvent === 'function' ? onSessionEvent : undefined;
     if (peers) {
       this.#peers = new Peers([this.#driver(), ...peers], { logger });
       this.#peerDefaults = new PeerDefaults(dataRoot);
@@ -288,22 +329,38 @@ export class AgentHub {
     });
   }
 
+  #applyCommandOverride(spec, backendId, fresh = false) {
+    const baseCommand = spec.command;
+    this.#baseCommands.set(backendId, baseCommand);
+    const target = fresh ? spec : { ...spec };
+    Object.defineProperty(target, 'command', {
+      enumerable: true,
+      configurable: true,
+      get: () => this.#cliPaths.getSync(backendId) ?? baseCommand,
+    });
+    return target;
+  }
+
+  #cliEnvDelta() {
+    return this.#cliEnv.cachedDelta();
+  }
+
   #wrapPresetSpec(module, spec) {
     const backendId = `acp:${spec.key}`;
-    this.#specs.set(backendId, spec);
+    let wrapped;
     if (spec.key === 'agy') {
-      return attachPresetAcpChannel(spec, {
-        resolveEnv: () => this.#resolveAgyEnv(module),
+      wrapped = attachPresetAcpChannel(spec, {
+        resolveEnv: () => ({ ...this.#cliEnvDelta(), ...this.#resolveAgyEnv(module) }),
       });
-    }
-    if (spec.key === 'gemini' || spec.key === 'opencode') {
-      return attachPresetAcpChannel(spec, {
-        resolveEnv: () => this.#resolveAcpEnv(module, backendId),
+      wrapped = this.#applyCommandOverride(wrapped, backendId, true);
+    } else if (spec.key === 'gemini' || spec.key === 'opencode') {
+      wrapped = attachPresetAcpChannel(spec, {
+        resolveEnv: () => ({ ...this.#cliEnvDelta(), ...this.#resolveAcpEnv(module, backendId) }),
       });
-    }
-    if (spec.key === 'qwen') {
-      return attachPresetAcpChannel(spec, {
-        resolveEnv: () => this.#resolveAcpEnv(module, backendId),
+      wrapped = this.#applyCommandOverride(wrapped, backendId, true);
+    } else if (spec.key === 'qwen') {
+      wrapped = attachPresetAcpChannel(spec, {
+        resolveEnv: () => ({ ...this.#cliEnvDelta(), ...this.#resolveAcpEnv(module, backendId) }),
         resolveArgs: baseArgs => {
           if (typeof module.fileChannelTokens !== 'function') return [...baseArgs];
           const ch = this.#getChannels(module).resolveForBackend(backendId)?.channel;
@@ -311,14 +368,26 @@ export class AgentHub {
           return resolveQwenArgs(baseArgs, ch);
         },
       });
+      wrapped = this.#applyCommandOverride(wrapped, backendId, true);
+    } else {
+      wrapped = attachPresetAcpChannel(spec, {
+        resolveEnv: () => this.#cliEnvDelta(),
+      });
+      wrapped = this.#applyCommandOverride(wrapped, backendId, true);
     }
-    return spec;
+    this.#specs.set(backendId, wrapped);
+    return wrapped;
   }
 
   #wrapCustomSpec(module, spec) {
     const backendId = `acp:${spec.key}`;
-    this.#specs.set(backendId, spec);
-    return attachCustomAcpEnv(spec, () => this.#resolveAcpEnv(module, backendId));
+    const wrapped = this.#applyCommandOverride(
+      attachCustomAcpEnv(spec, () => ({ ...this.#cliEnvDelta(), ...this.#resolveAcpEnv(module, backendId) })),
+      backendId,
+      true,
+    );
+    this.#specs.set(backendId, wrapped);
+    return wrapped;
   }
 
   async #backends() {
@@ -326,9 +395,13 @@ export class AgentHub {
       this.#vendor = module;
       useInstalledClaudeSdk(module, this.#dataRoot);
       const customSpecs = await this.#custom.list();
+      const dshSpec = this.#dshAgent
+        ? this.#applyCommandOverride(attachPresetAcpChannel(DSH_AGENT, { resolveEnv: () => this.#cliEnvDelta() }), 'acp:dsh', true)
+        : undefined;
+      if (dshSpec) this.#specs.set('acp:dsh', dshSpec);
       const specs = [
         ...module.ACP_PRESETS.map(spec => this.#wrapPresetSpec(module, spec)),
-        ...this.#dshAgent ? [DSH_AGENT] : [],
+        ...dshSpec ? [dshSpec] : [],
         ...customSpecs.map(spec => this.#wrapCustomSpec(module, spec)),
       ];
       const backends = [module.claudeBackend, module.codexBackend, ...specs.map(spec => module.createAcpBackend(spec))];
@@ -348,12 +421,29 @@ export class AgentHub {
 
   #debug = message => this.#logger?.debug?.(`agents: ${cleanAgentDiagnostic(message)}`);
 
-  #host(backendId, cwd, locale, mcpServers) {
+  #host(backendId, cwd, locale, mcpServers, { envSnapshot } = {}) {
     const logger = this.#logger;
     const hub = this;
+    const overridePath = this.#cliPaths.getSync(backendId);
+    const isAcp = kindOf(backendId) === 'acp';
+    let env;
+    if (!isAcp) {
+      const baseEnv = envSnapshot?.env ?? this.#cliEnv.cachedEnv();
+      const overrides = {};
+      if (overridePath) {
+        if (backendId === 'claude') overrides.CLAUDE_CODE_EXECUTABLE = overridePath;
+        else if (backendId === 'codex') overrides.CODEX_EXECUTABLE = overridePath;
+      }
+      env = Object.keys(overrides).length > 0 ? normalizeEnv(baseEnv, overrides) : baseEnv;
+    }
     return {
       cwd,
       mcpServers,
+      // ACP backends receive synthesized cliEnv through their live `spec.env` Proxy
+      // so `catalog` keeps observing dynamic API-key and channel switches.
+      ...(env ? { env } : {}),
+      ...(envSnapshot?.loginPath !== undefined ? { loginPath: envSnapshot.loginPath } : {}),
+      ...(overridePath ? { executableOverride: overridePath } : {}),
       // proot has neither bubblewrap nor Landlock.
       ...(this.#phone ? { sandboxAvailable: false } : {}),
       dataDir: this.#dataDir(backendId),
@@ -367,35 +457,209 @@ export class AgentHub {
     };
   }
 
-  /** Every backend with what detection found on this host. */
-  async list({ locale, refresh = false, cwd = process.cwd(), only } = {}) {
+  #commandFor(backendId) {
+    if (backendId === 'claude') return 'claude';
+    if (backendId === 'codex') return 'codex';
+    return this.#baseCommands.get(backendId) ?? this.#specs.get(backendId)?.command;
+  }
+
+  #locateForBackend(backendId, module, envSnapshot) {
+    const locate = typeof module?.locateExecutable === 'function' ? module.locateExecutable : fallbackLocateExecutable;
+    const env = envSnapshot?.env ?? this.#cliEnv.cachedEnv();
+    const overridePath = this.#cliPaths.getSync(backendId);
+    const command = this.#commandFor(backendId);
+    if (overridePath) {
+      try {
+        const found = locate(command || overridePath, { env, executableOverride: overridePath });
+        if (found?.executablePath) return { ...found, source: 'override', offPath: false };
+      } catch { /* fall through to missing override */ }
+      return { missingOverride: overridePath };
+    }
+    const envVar = backendId === 'claude' ? 'CLAUDE_CODE_EXECUTABLE' : backendId === 'codex' ? 'CODEX_EXECUTABLE' : undefined;
+    if (envVar && typeof env[envVar] === 'string' && env[envVar].trim()) {
+      try {
+        const found = locate(command || env[envVar].trim(), { env, envVar });
+        if (found?.executablePath) return { ...found, source: found.source ?? 'env', offPath: false };
+      } catch { /* fall through */ }
+    }
+    if (!command) return undefined;
+    try {
+      return locate(command, { env });
+    } catch {
+      return undefined;
+    }
+  }
+
+  #locateFast(backend, module, envSnapshot) {
+    const located = this.#locateForBackend(backend.id, module, envSnapshot);
+    if (located?.missingOverride) {
+      const msg = `Configured executable not found: ${located.missingOverride}`;
+      return {
+        installed: false,
+        cliFound: false,
+        status: 'broken',
+        executablePath: located.missingOverride,
+        source: 'override',
+        offPath: false,
+        diagnostic: msg,
+        hint: msg,
+      };
+    }
+    let version = located?.packageVersion;
+    if (!version && located?.executablePath && typeof module?.readPackageVersion === 'function') {
+      try { version = module.readPackageVersion(located.shimTarget ?? located.executablePath) ?? undefined; } catch { /* ignore */ }
+    }
+    if (backend.id === 'claude') {
+      const sdkVersion = claudeSdkInstalledVersion(this.#dataRoot);
+      if (located?.executablePath) {
+        return {
+          installed: false,
+          cliFound: true,
+          status: sdkVersion ? 'checking' : 'needs-component',
+          executablePath: located.executablePath,
+          source: located.source ?? 'path',
+          offPath: Boolean(located.offPath),
+          ...(version ? { version } : {}),
+        };
+      }
+      if (sdkVersion) {
+        const bundled = bundledClaude(this.#dataRoot);
+        return {
+          installed: false,
+          cliFound: Boolean(bundled),
+          status: 'checking',
+          ...(bundled ? { executablePath: bundled, source: 'native', offPath: false } : {}),
+          version: sdkVersion,
+        };
+      }
+      return { installed: false, cliFound: false, status: 'not-installed' };
+    }
+    if (located?.executablePath) {
+      return {
+        installed: false,
+        cliFound: true,
+        status: 'checking',
+        executablePath: located.executablePath,
+        source: located.source ?? 'path',
+        offPath: Boolean(located.offPath),
+        ...(version ? { version } : {}),
+      };
+    }
+    return { installed: false, cliFound: false, status: 'not-installed' };
+  }
+
+  #normalizeDetection(backend, raw, { overridePath } = {}) {
+    if (!raw || typeof raw !== 'object') {
+      return { installed: false, status: 'broken', diagnostic: 'Invalid detection result' };
+    }
+    const out = { ...raw };
+    if (typeof out.diagnostic === 'string') out.diagnostic = cleanAgentDiagnostic(out.diagnostic);
+    if (!out.status) {
+      if (out.installed === true) out.status = 'ready';
+      else if (out.cliFound === true && backend.id === 'claude') out.status = 'needs-component';
+      else if (out.cliFound === true) out.status = 'broken';
+      else if (overridePath) out.status = 'broken';
+      else out.status = 'not-installed';
+    }
+    if (overridePath) {
+      out.source ??= 'override';
+      out.executablePath ??= overridePath;
+    }
+    if (out.status === 'broken' && !out.diagnostic && out.hint) {
+      out.diagnostic = cleanAgentDiagnostic(out.hint);
+    }
+    return out;
+  }
+
+  async #syncSettingsOnce() {
+    if (this.#settingsSynced) return;
+    try {
+      const saved = await this.#settings.update();
+      this.#idleMs = saved.idleMinutes * 60_000;
+      this.#maxLive = saved.maxLive;
+      this.#scanWsl = saved.scanWsl ?? true;
+    } catch { /* fall back to defaults */ }
+    this.#settingsSynced = true;
+  }
+
+  /** Every backend with detection and optional WSL snapshot (`routes.js`, `commands.js`). */
+  async listSnapshot({ locale, refresh = false, cwd = process.cwd(), only, mode, wsl } = {}) {
     if (only !== undefined && (!Array.isArray(only) || only.some(id => typeof id !== 'string' || !id || id.length > 128))) {
       throw new AgentError('bad-request', 'only must be an array of backend ids');
     }
+    if (mode !== undefined && mode !== 'fast' && mode !== 'full') {
+      throw new AgentError('bad-request', 'mode must be fast or full');
+    }
+    if (wsl !== undefined && typeof wsl !== 'boolean') {
+      throw new AgentError('bad-request', 'wsl must be a boolean');
+    }
     const { module, backends } = await this.#backends();
-    const rows = await Promise.all([...backends.values()].map(async backend => {
-      const host = this.#host(backend.id, cwd, locale);
+    if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+    await this.#syncSettingsOnce();
+    await this.#cliPaths.all().catch(() => {});
+    if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+
+    const fast = mode === 'fast';
+    const probesAny = only === undefined || only.length > 0;
+    const includeWsl = wsl === false ? false : wsl === true ? true : probesAny;
+
+    let envSnapshot;
+    if (probesAny) {
+      const now = Date.now();
+      const envRecentlyResolved = this.#cliEnv.lastResolvedAt > 0 && now - this.#cliEnv.lastResolvedAt < ENV_REFRESH_DEBOUNCE_MS;
+      const shouldForceEnv = refresh && (only === undefined || fast || !envRecentlyResolved);
+      if (shouldForceEnv) {
+        this.#cliEnv.invalidate();
+        module.invalidateScanCache?.();
+      } else if (refresh) {
+        module.invalidateScanCache?.();
+      }
+      envSnapshot = await this.#cliEnv.resolve({ refresh: shouldForceEnv }).catch(() => ({
+        env: this.#cliEnv.cachedEnv(),
+        loginPath: undefined,
+      }));
+      if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+    }
+
+    const shouldRefreshWsl = refresh && (only === undefined || wsl === true);
+    const wslPromise = includeWsl
+      ? this.#wslScanner.scan({ enabled: this.#scanWsl, refresh: shouldRefreshWsl, fast }).catch(() => ({
+        available: false,
+        enabled: this.#scanWsl,
+        distros: [],
+      }))
+      : Promise.resolve(undefined);
+
+    const rowsPromise = Promise.all([...backends.values()].map(async backend => {
+      const host = this.#host(backend.id, cwd, locale, undefined, { envSnapshot });
       const lang = host.locale();
       const cached = this.#detected.get(backend.id);
       const selected = only === undefined || only.includes(backend.id);
+      const cacheFresh = cached !== undefined && !refresh && cached.cwd === cwd && cached.locale === lang
+        && Date.now() - cached.at < DETECT_TTL_MS;
       let detection = cached?.detection;
-      if (selected && (detection === undefined || refresh || cached.cwd !== cwd || cached.locale !== lang
-        || Date.now() - cached.at >= DETECT_TTL_MS)) {
-        detection = await this.#detect(backend, host, { refresh, cwd, locale: lang });
+      if (selected && !cacheFresh) {
+        if (fast) {
+          detection = this.#locateFast(backend, module, envSnapshot);
+        } else {
+          detection = await this.#detect(backend, host, { refresh, cwd, locale: lang, envSnapshot, module });
+        }
       }
-      const install = detection?.installed === false && installationOf(backend.id, module);
+      const install = detection?.installed === false && detection?.status !== 'checking' && installationOf(backend.id, module);
       const apiKey = API_KEY_BACKENDS.has(backend.id) ? activeApiKey(this.#dataDir(backend.id), backend.id) : undefined;
       const activeChannel = activeChannelSummary(join(this.#dataRoot, 'model-channels.json'), id => this.#dataDir(id), backend.id);
       const oauth = detectOAuth(backend.id, {
         dataDir: this.#dataDir(backend.id),
         cachedStatus: backend.id === 'acp:agy' ? this.#agyOauthStatus : undefined,
       }).status;
+      const overridePath = this.#cliPaths.getSync(backend.id);
       return {
         id: backend.id,
         label: backend.descriptor.label,
         kind: kindOf(backend.id),
         ...(backend.id.startsWith('acp:custom-') ? { custom: true } : {}),
         ...(detection ?? { unknown: true }),
+        ...(overridePath ? { overridePath } : {}),
         // Claude's in-session login needs a browser callback on the host and pi's a terminal,
         // which the App cannot give: it signs them in on the host (login.js).
         ...(backend.id === 'claude' || backend.id === 'acp:pi' ? { loginInSession: false } : {}),
@@ -408,9 +672,40 @@ export class AgentHub {
         resumable: kindOf(backend.id) === 'acp' ? detection?.installed === true : backend.catalog !== undefined,
       };
     }));
+
+    const [rows, wslSnapshot] = await Promise.all([rowsPromise, wslPromise]);
+    const wslIndex = wslSnapshot ? indexWslMatches(wslSnapshot) : undefined;
+    const enriched = wslIndex
+      ? rows.map(row => {
+        const matches = wslIndex.get(row.id);
+        return matches?.length ? { ...row, wslMatches: matches } : row;
+      })
+      : rows;
     // Whoever was just found, or signed in, can be asked from now on.
-    if (only?.length !== 0) this.#peers?.rooms.look();
-    return rows;
+    if (only?.length !== 0 && !fast) this.#peers?.rooms.look();
+    return { backends: enriched, ...(wslSnapshot ? { wsl: wslSnapshot } : {}) };
+  }
+
+  /** Every backend with what detection found on this host (array view). */
+  async list(options = {}) {
+    const { backends } = await this.listSnapshot({ wsl: false, ...options });
+    return backends;
+  }
+
+  /** Persists or clears a custom CLI executable override, clears caches, and re-detects that backend. */
+  async setBackendPath(backendId, rawPath, { locale, cwd = process.cwd() } = {}) {
+    if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+    const { backends } = await this.#backends();
+    if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+    if (!backends.has(backendId)) throw new AgentError('unknown-backend', `unknown backend ${backendId}`);
+    const overridePath = await this.#cliPaths.set(backendId, rawPath);
+    if (backendId === 'acp:agy') this.#agyOauthStatus = undefined;
+    this.#invalidateDetection(backendId);
+    this.#catalogs.delete(backendId);
+    this.#vendor?.invalidateScanCache?.();
+    this.#cliEnv.invalidate();
+    const { backends: rows } = await this.listSnapshot({ locale, cwd, refresh: true, only: [backendId], wsl: false });
+    return { backend: backendId, overridePath, item: rows.find(row => row.id === backendId) ?? null };
   }
 
   #invalidateDetection(id) {
@@ -421,26 +716,72 @@ export class AgentHub {
     }
   }
 
-  #probe(backend, host) {
+  #probe(backend, host, { envSnapshot, module } = {}) {
     if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
-    const detecting = backend.detect(host).catch(() => ({ installed: false }))
+    const overridePath = this.#cliPaths.getSync(backend.id);
+    const detecting = Promise.resolve()
+      .then(() => backend.detect(host))
+      .then(
+        raw => this.#normalizeDetection(backend, raw, { overridePath }),
+        error => {
+          const message = cleanAgentDiagnostic(error?.message ?? String(error)) || 'detection failed';
+          this.#logger?.warn?.(`agents: detection for ${backend.id} failed (${message})`);
+          const located = this.#locateForBackend(backend.id, module, envSnapshot);
+          return {
+            installed: false,
+            status: 'broken',
+            diagnostic: message,
+            hint: message,
+            ...(located?.executablePath ? {
+              cliFound: true,
+              executablePath: located.executablePath,
+              source: located.source ?? 'path',
+              offPath: Boolean(located.offPath),
+            } : {}),
+            ...(located?.missingOverride ? {
+              cliFound: false,
+              executablePath: located.missingOverride,
+              source: 'override',
+              offPath: false,
+            } : {}),
+          };
+        },
+      )
       .finally(() => this.#detecting.delete(detecting));
     this.#detecting.add(detecting);
-    return withTimeout(
-      detecting,
-      this.#phone && kindOf(backend.id) === 'acp' ? PHONE_ACP_DETECT_TIMEOUT_MS : DETECT_TIMEOUT_MS,
-      { installed: false, hint: 'detection timed out' },
-    );
+    const timeoutMs = this.#phone && kindOf(backend.id) === 'acp' ? PHONE_ACP_DETECT_TIMEOUT_MS : DETECT_TIMEOUT_MS;
+    return withTimeout(detecting, timeoutMs, TIMED_OUT).then(result => {
+      if (result !== TIMED_OUT) return result;
+      const located = this.#locateForBackend(backend.id, module, envSnapshot);
+      return {
+        installed: false,
+        status: 'broken',
+        hint: 'detection timed out',
+        diagnostic: 'Detection timed out',
+        ...(located?.executablePath ? {
+          cliFound: true,
+          executablePath: located.executablePath,
+          source: located.source ?? 'path',
+          offPath: Boolean(located.offPath),
+        } : {}),
+        ...(located?.missingOverride ? {
+          cliFound: false,
+          executablePath: located.missingOverride,
+          source: 'override',
+          offPath: false,
+        } : {}),
+      };
+    });
   }
 
-  #detect(backend, host, { refresh = false, cwd, locale }) {
+  #detect(backend, host, { refresh = false, cwd, locale, envSnapshot, module }) {
     if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
     const key = `${backend.id}\0${cwd}\0${locale}`;
     const existing = refresh ? undefined : this.#detectPending.get(key);
     if (existing !== undefined) return existing;
     const seq = (this.#detectSeq.get(backend.id) ?? 0) + 1;
     this.#detectSeq.set(backend.id, seq);
-    const pending = this.#probe(backend, host).then(detection => {
+    const pending = this.#probe(backend, host, { envSnapshot, module }).then(detection => {
       if (!this.#disposed && this.#detectSeq.get(backend.id) === seq) {
         this.#detected.set(backend.id, { at: Date.now(), cwd, locale, detection });
       }
@@ -469,6 +810,7 @@ export class AgentHub {
     await this.#custom.remove(id);
     backends.delete(id);
     this.#specs.delete(id);
+    this.#baseCommands.delete(id);
     cleanChannelHome(this.#dataRoot, id);
     this.#invalidateDetection(id);
     this.#catalogs.delete(id);
@@ -521,8 +863,13 @@ export class AgentHub {
 
   #installedOnDisk(id) {
     if (id === 'claude' || id === 'codex' || id === 'acp:agy' || id === 'acp:pi') return this.#login.installed(id);
-    const command = this.#specs.get(id)?.command;
-    return command ? commandExistsOnPath(command) : false;
+    const command = this.#cliPaths.getSync(id) ?? this.#specs.get(id)?.command;
+    if (!command) return false;
+    const env = this.#cliEnv.cachedEnv();
+    if (typeof this.#vendor?.locateExecutable === 'function') {
+      try { return Boolean(this.#vendor.locateExecutable(command, { env })); } catch { /* fall through */ }
+    }
+    return commandExistsOnPath(command, env);
   }
 
   #targetView(id, backend, active, gatewayActive) {
@@ -780,9 +1127,17 @@ export class AgentHub {
   }
 
   async #installBackend(backend, module, job) {
+    const envSnapshot = await this.#cliEnv.resolve().catch(() => undefined);
     const result = await installAgent(backend.id, module, this.#dataRoot, {
+      env: envSnapshot?.env,
       signal: this.#stopInstall.signal,
-      verify: () => this.#probe(backend, this.#host(backend.id, process.cwd())),
+      installTimeoutMs: this.#installTimeoutMs,
+      verify: async () => {
+        this.#cliEnv.invalidate();
+        module.invalidateScanCache?.();
+        const envSnapshot = await this.#cliEnv.resolve({ refresh: true }).catch(() => undefined);
+        return this.#probe(backend, this.#host(backend.id, process.cwd(), undefined, undefined, { envSnapshot }), { envSnapshot, module });
+      },
       onProgress: progress => {
         if (progress.stage === 'output') this.#logger?.debug?.(`agents[${backend.id}] install: ${progress.text}`);
         job.progress = progress;
@@ -895,11 +1250,11 @@ export class AgentHub {
     }
   }
 
-  async #start({ backendId, target, locale, mode, waitForSlot = false, requesterKey }) {
+  async #start({ backendId, target, locale, mode, waitForSlot = false, requesterKey, persistPrefs = true }) {
     // Removing a registration only prevents future processes, not reattachment.
     const requestedKey = target.kind === 'resume' ? `${backendId}/${target.sessionId}` : undefined;
     if (this.#live.has(requestedKey)) {
-      if (mode) await this.#applyStartMode(requestedKey, mode, true);
+      if (mode) await this.#applyStartMode(requestedKey, mode, true, { persistPrefs });
       return requestedKey;
     }
     await this.settings();
@@ -937,26 +1292,70 @@ export class AgentHub {
     const cwd = target.kind === 'create' ? target.cwd : target.cwd ?? process.cwd();
     const mcpKey = this.#mcpKeys.get(requestedKey) ?? randomUUID();
     const own = await this.#mcpServers?.(cwd, mcpKey), lent = await this.#peerServer?.lend();
-    const servers = lent ? [...own ?? [], lent.server] : own;
-    let session;
-    try { session = await backend.open(target, this.#host(backendId, cwd, locale, servers)); }
-    catch (error) { lent?.end(); throw error; }
-    const key = `${backendId}/${session.ref.sessionId}`;
-    lent?.bind(key);
-    if (this.#live.has(key)) {
+    const leases = [];
+    let leasesEnded = false;
+    const endLeases = () => {
+      if (leasesEnded) return;
+      leasesEnded = true;
       lent?.end();
+      for (const lease of leases) this.#notifyLease(lease, 'end');
+    };
+    const seenNames = new Set();
+    const merged = [];
+    const addServer = server => {
+      if (!server || typeof server.name !== 'string' || !server.name || seenNames.has(server.name)) return;
+      seenNames.add(server.name);
+      merged.push(server);
+    };
+    for (const server of own ?? []) addServer(server);
+    if (lent?.server) addServer(lent.server);
+    for (const lender of this.#mcpLenders) {
+      let lease;
+      try { lease = await lender.lend(cwd, mcpKey); }
+      catch (error) {
+        this.#logger?.warn?.(`agents: mcp lender failed (${cleanAgentDiagnostic(error?.message ?? error)})`);
+        continue;
+      }
+      if (!lease) continue;
+      leases.push(lease);
+      if (Array.isArray(lease.servers)) {
+        for (const server of lease.servers) addServer(server);
+      }
+    }
+    const servers = merged.length > 0 ? merged : own;
+    await this.#cliPaths.all().catch(() => {});
+    const envSnapshot = await this.#cliEnv.resolve().catch(() => undefined);
+    if (this.#disposed) {
+      endLeases();
+      throw new AgentError('disposed', 'agent hub is closed');
+    }
+    const ephemeralPrefs = persistPrefs === false && backendId === 'codex'
+      ? this.#sessionOnlyCodexPrefs(backendId)
+      : undefined;
+    let session;
+    try {
+      const host = this.#host(backendId, cwd, locale, servers, { envSnapshot });
+      session = ephemeralPrefs ? await backend.open(target, host, { prefs: ephemeralPrefs }) : await backend.open(target, host);
+    }
+    catch (error) { endLeases(); throw error; }
+    const key = `${backendId}/${session.ref.sessionId}`;
+    if (this.#live.has(key)) {
+      endLeases();
       // The backend resolved the target to a session that is already live.
-      await session.dispose().catch(() => {});
-      if (mode) await this.#applyStartMode(key, mode, true);
+      await this.#disposeSession(key, session);
+      if (mode) await this.#applyStartMode(key, mode, true, { persistPrefs });
       return key;
     }
+    lent?.bind(key);
+    for (const lease of leases) this.#notifyLease(lease, 'bind', key);
     const startedAt = Date.now();
     const live = {
-      key, backendId, label: backend.descriptor?.label ?? backendId, session, viaGateway, feed: this.node.feed(`s/${key}`, { maxEntries: MAX_LOG }), awaited: 0, claiming: Boolean(waitForSlot), settled: new Map(), lent, images: new Map(), submissions: new Map(), clients: new Set(), lastActive: startedAt, startedAt,
+      // Reserve one feed slot for the single compacted host.state entry so logOf(live) still retains MAX_LOG events.
+      key, backendId, label: backend.descriptor?.label ?? backendId, session, viaGateway, ephemeralPrefs: Boolean(ephemeralPrefs), feed: this.node.feed(`s/${key}`, { maxEntries: MAX_LOG + 1 }), awaited: 0, claiming: Boolean(waitForSlot), settled: new Map(), lent, leases, endLeases, images: new Map(), submissions: new Map(), clients: new Set(), lastActive: startedAt, startedAt,
       staged: new StagedImages(), inputImages: new Map(), cost: new SessionCost(), asks: new Asks(() => this.#peers?.asking()),
-      instructionPaths: new Set(),
+      instructionFiles: new Map(),
       queue: [], // ACP only: inputs waiting for the turn to end, oldest first ({input, staged, sent})
-      model: null, title: null,
+      model: null, effort: undefined, title: null,
       desiredMode: undefined, autoApprove: false, syntheticBypass: false, autoApprovedIds: new Set(), pendingPermissions: new Map(), modeEvents: 0,
       instanceId: randomUUID(), turnToken: 0, activeTurn: null, openTurns: new Map(), cancellation: undefined,
       tellsContext: false, contextReads: 0,
@@ -971,14 +1370,15 @@ export class AgentHub {
       if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
     } catch (error) {
       live.unsubscribe?.();
-      lent?.end();
+      endLeases();
       this.node.feeds.delete(`s/${key}`);
-      await session.dispose().catch(() => {});
+      await this.#disposeSession(key, session);
       throw error;
     }
     // Publish only a complete seed, then the buffered events past it.
     const watermark = history.reduce((max, event) => (event.seq === undefined ? max : Math.max(max, event.seq)), -Infinity);
-    this.#updateTurns(live, history);
+    this.#updateTurns(live, history, { notify: false });
+    if (live.activeTurn) this.#notifyLeases(live, 'onTurnStart', { ...live.activeTurn, instanceId: live.instanceId });
     this.#updateMetadata(live, history);
     this.#trackPermissions(live, history);
     live.cost.accept(history);
@@ -996,14 +1396,16 @@ export class AgentHub {
     this.#readContext(live);
     const savedMode = mode === undefined && target.kind === 'resume' ? await this.#sessionModes.get(key) : undefined;
     const targetMode = mode ?? savedMode;
-    if (targetMode) await this.#applyStartMode(key, targetMode, mode !== undefined);
+    if (targetMode) await this.#applyStartMode(key, targetMode, mode !== undefined, { persistPrefs });
     if (this.#idleMs === 0) this.#reap();
     return key;
   }
 
-  async #applyStartMode(key, mode, explicit) {
-    try { await this.setMode(key, mode); }
-    catch (error) {
+  async #applyStartMode(key, mode, explicit, { persistPrefs = true } = {}) {
+    try {
+      const apply = () => this.setMode(key, mode);
+      await (persistPrefs ? apply() : this.#preservingPrefs(key, apply));
+    } catch (error) {
       this.#logger?.warn?.(`agents: ${key} did not take ${explicit ? 'initial' : 'saved'} mode ${mode} (${cleanAgentDiagnostic(error?.message ?? error)})`);
     }
   }
@@ -1089,10 +1491,21 @@ export class AgentHub {
         lastActive: live.lastActive, clients: live.clients.size + live.feed.readers.size, startedAt: live.startedAt }));
   }
 
+  /** Whether an install or host sign-in is actively running and should not be interrupted by restart-idle. */
+  busy() {
+    return this.#installing.size > 0 || this.#login.busy;
+  }
+
   async settings(update) {
+    const prevScanWsl = this.#scanWsl;
     const settings = await this.#settings.update(update);
     this.#idleMs = settings.idleMinutes * 60_000;
+    const previousMax = this.#maxLive;
     this.#maxLive = settings.maxLive;
+    if (this.#maxLive > previousMax) this.#notifySlot();
+    this.#scanWsl = settings.scanWsl ?? true;
+    this.#settingsSynced = true;
+    if (this.#scanWsl !== prevScanWsl) this.#wslScanner.invalidate();
     if (this.#idleMs === 0) this.#reap();
     return { ...settings, phone: this.#phone };
   }
@@ -1245,7 +1658,6 @@ export class AgentHub {
       throw new AgentError('cancel-target-required', 'cancel needs the instanceId and turnToken of the turn it stops');
     }
     const current = this.#targets(live, target);
-    if (cause === 'interrupt') this.#discardQueue(live);
     if (current && live.cancellation) {
       const previous = live.cancellation;
       if (previous.target.turnToken !== target.turnToken) throw new AgentError('cancel-pending', 'a previous cancellation is still unsettled');
@@ -1273,6 +1685,8 @@ export class AgentHub {
     });
     live.cancellation = record;
     live.stoppedTurn = record.turn;
+    this.#notifyLeases(live, 'onCancel');
+    if (cause === 'interrupt') this.#discardQueue(live);
     this.#publish(live, [request]);
     return record.promise;
   }
@@ -1309,7 +1723,22 @@ export class AgentHub {
   }
 
   async setModel(key, model) {
-    return this.#capability(key, 'models', 'cannot switch models').set({ model });
+    if (!this.#live.has(key) && key.startsWith('dsh/') && this.#peers?.describe(key)) {
+      const result = await this.#peers.setModel(key, model);
+      if (result !== undefined) return result;
+      throw new AgentError('unsupported', 'cannot switch models');
+    }
+    const live = this.#require(key);
+    const prevModel = live.model;
+    const result = await this.#capability(key, 'models', 'cannot switch models').set({ model });
+    if (this.#live.get(key) === live) {
+      if (live.model === prevModel) {
+        const current = live.session.capabilities.models?.current?.()?.model;
+        live.model = current && current !== prevModel ? current : model;
+      }
+      this.#peers?.asking();
+    }
+    return result;
   }
 
   async setMode(key, mode) {
@@ -1382,7 +1811,19 @@ export class AgentHub {
   }
 
   async setEffort(key, effort) {
-    return this.#capability(key, 'effort', 'has no effort levels').set(effort);
+    if (!this.#live.has(key) && key.startsWith('dsh/') && this.#peers?.describe(key)) {
+      const result = await this.#peers.setEffort(key, effort);
+      if (result !== undefined) return result;
+      throw new AgentError('unsupported', 'has no effort levels');
+    }
+    const live = this.#require(key);
+    const prevEffort = live.effort;
+    const result = await this.#capability(key, 'effort', 'has no effort levels').set(effort);
+    if (this.#live.get(key) === live) {
+      if (live.effort === prevEffort) live.effort = effort ?? null;
+      this.#peers?.asking();
+    }
+    return result;
   }
 
   async compact(key) {
@@ -1451,7 +1892,7 @@ export class AgentHub {
     const result = await this.#vendor.inventory(live.session);
     if (this.#live.get(key) !== live) throw new AgentError('not-live', 'this session is no longer running on the host');
     // Completion order is publication order; failure leaves the last list intact.
-    live.instructionPaths = new Set(result.instructionFiles.map(file => file.path));
+    live.instructionFiles = new Map(result.instructionFiles.map(file => [file.path, file.scope]));
     return result;
   }
 
@@ -1461,8 +1902,8 @@ export class AgentHub {
   }
 
   saveInstructionFile(key, path, text) {
-    this.#listedInstruction(key, path);
-    writeInstructionFile(path, text);
+    const { live, scope } = this.#listedInstruction(key, path);
+    writeInstructionFile(path, text, { cwd: live.session.cwd, scope, allowedPaths: [...live.instructionFiles.keys()] });
     return { path };
   }
 
@@ -1474,7 +1915,9 @@ export class AgentHub {
 
   /** Only a path the live session's latest inventory listed, spelled exactly as listed. */
   #listedInstruction(key, path) {
-    if (!this.#require(key).instructionPaths.has(path)) throw new AgentError('bad-request', 'path is not listed by this session inventory');
+    const live = this.#require(key);
+    if (!live.instructionFiles.has(path)) throw new AgentError('bad-request', 'path is not listed by this session inventory');
+    return { live, scope: live.instructionFiles.get(path) };
   }
 
   /** Sign-in state, or start the backend's own login flow (its prompts arrive as questions). */
@@ -1493,6 +1936,9 @@ export class AgentHub {
   /** Signs a backend's CLI in on this host, before any session (login.js). */
   async authBackend(backend, action, loginId, force = false, code = undefined, provider = undefined, type = undefined) {
     if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+    if (!this.#cliEnv.lastResolvedAt && (process.env[pathKeyOf(process.env)] ?? '') !== '') {
+      await this.#cliEnv.resolve().catch(() => {});
+    }
     const result = await this.#login.auth(backend, action, loginId, force, code, provider, type);
     if (backend === 'acp:agy' && action === 'status' && loginId === undefined
       && (result?.auth === 'ok' || result?.auth === 'missing')) {
@@ -1533,11 +1979,20 @@ export class AgentHub {
     clearInterval(this.#reaper);
     this.#neighbours?.dispose();
     this.#stopInstall.abort();
-    await Promise.all([this.#opening, this.#channelOps, this.#settings.pending, this.#sessionModes.pending, this.#peerDefaults?.pending, ...this.#detecting, ...this.#querying, ...[...this.#installing.values()].map(job => job.promise.catch(() => {})), this.#login.dispose(), ...[...this.#live.keys()].map(key => this.close(key))]);
+    const probes = [...this.#detecting, ...this.#querying];
+    let probeTimer;
+    const probeGrace = probes.length > 0
+      ? Promise.race([
+          Promise.all(probes),
+          new Promise(resolve => { probeTimer = setTimeout(resolve, 5_000); probeTimer.unref?.(); }),
+        ]).finally(() => clearTimeout(probeTimer))
+      : undefined;
+    await Promise.all([this.#opening, this.#channelOps, ...this.#prefsOps.values(), this.#settings.pending, this.#cliPaths.pending, this.#sessionModes.pending, this.#peerDefaults?.pending, probeGrace, ...[...this.#installing.values()].map(job => job.promise.catch(() => {})), this.#login.dispose(), ...[...this.#live.keys()].map(key => this.close(key))]);
     await Promise.all(this.#closing);
     await this.#gateway?.close().catch(() => {});
     await this.#peerServer?.close();
     await this.#peers?.rooms.dispose();
+    for (const uploads of this.#uncleanedUploads) this.#disposeUploads(uploads);
     await Promise.all([...this.#uncleaned].map(staged => staged.dispose()));
     const loaded = await this.#module?.catch(() => undefined);
     await loaded?.module.closeAllCodexHubs?.();
@@ -1561,10 +2016,18 @@ export class AgentHub {
   #receive(live, batch) {
     if (this.#live.get(live.key) !== live) return;
     batch = this.#filterModeEvents(live, batch);
-    if (batch.length === 0 && live.session.status !== 'disposed') return;
+    const disposed = live.session.status === 'disposed' || batch.some(event => event.type === 'session.status' && event.status === 'disposed');
+    if (batch.length === 0 && !disposed) return;
     this.#updateTurns(live, batch);
+    if (disposed) {
+      // A terminated backend may never emit the cancelled turn's end.
+      live.cancellation = undefined;
+      live.activeTurn = null;
+      live.openTurns.clear();
+    }
     this.#updateMetadata(live, batch);
     this.#updateAsks(live, batch);
+    if (disposed) live.asks.clear();
     live.cost.accept(batch);
     const sent = live.queue[0]?.sent ? live.queue[0].input.clientMessageId : undefined;
     if (sent !== undefined && batch.some(event => event.type === 'user.message' && event.id === sent)) {
@@ -1572,7 +2035,7 @@ export class AgentHub {
       live.queue.shift();
       batch = batch.flatMap(event => (event.type === 'user.message' && event.id === sent ? [this.#pending(live, { claimed: [sent] }), event] : [event]));
     }
-    if (live.session.status === 'disposed' && live.queue.length > 0) {
+    if (disposed && live.queue.length > 0) {
       // The agent is gone: nothing waiting ever ran, so the client keeps it.
       const dropped = live.queue.map(({ input }) => input.clientMessageId);
       live.queue = [];
@@ -1583,11 +2046,17 @@ export class AgentHub {
     if (batch.length > 0) {
       this.#publish(live, this.#withContext(live, batch));
       if (this.#peers) this.#tellPeers(live, batch);
+      if (this.#onSessionEvent) {
+        const info = { key: live.key, backendId: live.backendId, cwd: live.session?.cwd };
+        for (const event of batch) {
+          try { this.#onSessionEvent(info, event); } catch {}
+        }
+      }
       if (batch.some(event => CONTEXT_MOVES.has(event.type))) this.#readContext(live);
       if (this.#idle(live) || this.#parkable(live)) this.#notifySlot();
     }
-    this.#drain(live);
-    if (live.session.status === 'disposed' && this.#live.get(live.key) === live) {
+    if (!disposed) return this.#drain(live);
+    if (this.#live.get(live.key) === live) {
       this.#live.delete(live.key);
       this.#prunePinnedGatewayRoute(live.backendId);
       void this.#retire(live, false);
@@ -1717,15 +2186,31 @@ export class AgentHub {
     }).catch(error => this.#logger?.debug?.(`agents: context usage failed (${error?.message ?? error})`));
   }
 
+  async #disposeSession(key, session) {
+    try { await session.dispose(); }
+    catch (error) {
+      this.#logger?.warn?.(cleanAgentDiagnostic(`agents: ${key} session dispose failed (${error?.code ?? 'UNKNOWN'}: ${error?.message ?? error})`));
+    }
+  }
+
+  #disposeUploads(uploads) {
+    const failures = uploads.dispose();
+    if (failures.length === 0) this.#uncleanedUploads.delete(uploads);
+    else this.#uncleanedUploads.add(uploads);
+    for (const { id, error } of failures) {
+      this.#logger?.warn?.(`agents: upload cleanup failed (${id}.part: ${error.code})`);
+    }
+  }
+
   /** A session leaving #live keeps its process slot until its backend and staged images are gone. */
   #retire(live, disposeBackend) {
     const closing = (async () => {
-      if (disposeBackend) await live.session.dispose().catch(() => {});
+      if (disposeBackend) await this.#disposeSession(live.key, live.session);
       await live.staged.dispose().catch(error => {
         this.#logger?.warn?.(`agents: image cleanup failed (${error?.code ?? error})`);
         this.#uncleaned.add(live.staged);
       });
-      live.uploads?.dispose();
+      if (live.uploads) this.#disposeUploads(live.uploads);
     })().finally(() => this.#closing.delete(closing));
     live.closing = closing;
     this.#closing.add(closing);
@@ -1754,10 +2239,11 @@ export class AgentHub {
     live.feed.append(event, notesOf(event));
   }
 
-  /** What clients get beside the events goes to feed readers as an entry of its own, when it changed. */
+  /** What clients get beside the events goes to feed readers as an entry of its own, when it changed or was trimmed out. */
   #tellState(live, { instanceId, activeTurn, cost }) {
     const state = { type: 'host.state', instanceId, activeTurn, cost }, text = JSON.stringify(state);
-    if (text === live.state) return;
+    const pos = live.feed.keys.get('host.state')?.at(-1);
+    if (text === live.state && pos !== undefined && live.feed.entries.has(pos)) return;
     live.state = text;
     this.#log(live, state);
   }
@@ -1800,19 +2286,24 @@ export class AgentHub {
   /** This hub's sessions as peers. */
   #driver() {
     const live = key => this.#live.get(key);
-    const agents = async () => {
+    const agents = async ({ passive = false } = {}) => {
       // Detecting an agent may start it, so what was last seen is good enough.
+      // Passive presence refreshes (`rooms.look()` -> `peers.around()`) never trigger a cold scan.
       let rows = await this.list({ only: [] });
-      if (rows.every(row => row.installed === undefined)) rows = await this.list();
+      if (!passive && rows.every(row => row.installed === undefined)) rows = await this.list();
       return rows.filter(row => row.installed && row.auth !== 'missing').map(({ id, label }) => ({ id, label }));
     };
     const resting = ({ session, activeTurn, queue, cancellation }) => session.status === 'idle' && !activeTurn && queue.length === 0 && !cancellation;
-    const describe = ({ key, backendId, label, title, session, asks, desiredMode, syntheticBypass }) => {
+    const describe = ({ key, backendId, label, title, model, effort, session, asks, desiredMode, syntheticBypass }) => {
       const asked = asks.list();
       const mode = desiredMode ?? session.capabilities.modes?.current?.();
+      const currentModel = model ?? session.capabilities.models?.current?.()?.model;
+      const currentEffort = effort !== undefined ? effort : session.capabilities.effort?.current?.();
       return {
         key, agent: backendId, label, title, cwd: session.cwd, busy: session.status !== 'idle',
         ...(mode ? { mode } : {}),
+        ...(currentModel ? { model: currentModel } : {}),
+        ...(currentEffort ? { effort: currentEffort } : {}),
         ...(syntheticBypass ? { syntheticBypass: true } : {}),
         ...(session.status === 'requires-action' || asked.length > 0 ? { waiting: true } : {}),
         ...(asked.length > 0 ? { asks: asked } : {}),
@@ -1827,18 +2318,31 @@ export class AgentHub {
     return {
       owns: key => !key.startsWith('dsh/'),
       agents,
-      open: async (backendId, cwd, sessionId, { mode, requesterKey } = {}) => {
+      open: async (backendId, cwd, sessionId, { mode, model, effort, requesterKey } = {}) => {
         const key = await this.start({
           backendId,
           target: { kind: sessionId ? 'resume' : 'create', cwd: cwd ?? process.cwd(), ...(sessionId ? { sessionId } : {}) },
           ...(mode ? { mode } : {}),
           waitForSlot: true,
           requesterKey,
+          persistPrefs: false,
         });
         try {
           if (!sessionId) {
             const defaults = await this.#peerDefaults.of(backendId);
-            await this.#setUp(key, mode ? { model: defaults.model, effort: defaults.effort } : defaults);
+            const targetModel = model ?? defaults.model;
+            const targetEffort = effort ?? defaults.effort;
+            await this.#setUp(key, {
+              ...(targetModel ? { model: targetModel } : {}),
+              ...(!mode && defaults.mode ? { mode: defaults.mode } : {}),
+              ...(targetEffort ? { effort: targetEffort } : {}),
+            });
+          } else if (model || effort) {
+            const current = live(key) ? describe(live(key)) : undefined;
+            await this.#setUp(key, {
+              ...(model && current?.model !== model ? { model } : {}),
+              ...(effort && current?.effort !== effort ? { effort } : {}),
+            });
           }
           return key;
         } finally {
@@ -1853,7 +2357,7 @@ export class AgentHub {
         if (!(await agents()).some(({ id }) => id === backendId)) return undefined;
         const targetCwd = folder ?? this.#closedLogs.get(key)?.cwd ?? fallbackCwd ?? process.cwd();
         try {
-          const resumed = await this.start({ backendId, target: { kind: 'resume', sessionId, cwd: targetCwd }, waitForSlot: true, requesterKey });
+          const resumed = await this.start({ backendId, target: { kind: 'resume', sessionId, cwd: targetCwd }, waitForSlot: true, requesterKey, persistPrefs: false });
           setImmediate(() => unclaim(resumed));
           return resumed;
         } catch (error) {
@@ -1863,7 +2367,9 @@ export class AgentHub {
       },
       unclaim,
       waitingChanged: () => this.#notifySlot(),
-      setMode: (key, mode) => this.setMode(key, mode),
+      setMode: (key, mode) => this.#preservingPrefs(key, () => this.setMode(key, mode)),
+      setModel: (key, model) => this.#preservingPrefs(key, () => this.setModel(key, model)),
+      setEffort: (key, effort) => this.#preservingPrefs(key, () => this.setEffort(key, effort)),
       deliver: (key, clientMessageId, text, pictures = []) => {
         const images = this.#seen(live(key), pictures);
         return this.submit(key, { text, clientMessageId, ...(images.length > 0 ? { images } : {}) }, 'followup');
@@ -1894,9 +2400,69 @@ export class AgentHub {
     return images;
   }
 
+  /**
+   * Session-isolated Codex prefs store for Hive/peer seats: reads the host's real defaults,
+   * but drops per-session model/effort/mode/plan/lastSession writes so one seat's override
+   * never mutates the host's shared Codex defaults.
+   */
+  #sessionOnlyCodexPrefs(backendId) {
+    if (typeof this.#vendor?.fileCodexPrefs !== 'function') return undefined;
+    const shared = this.#vendor.fileCodexPrefs(this.#dataDir(backendId), this.#debug);
+    return {
+      read: () => shared.read(),
+      write: patch => {
+        if (!patch || typeof patch !== 'object') return;
+        const { model: _model, effort: _effort, mode: _mode, plan: _plan, lastSession: _lastSession, ...rest } = patch;
+        if (Object.keys(rest).length > 0) shared.write(rest);
+      },
+      touch: id => shared.touch(id),
+      forget: id => shared.forget(id),
+    };
+  }
+
+  /**
+   * Guard Hive/peer setting changes on sessions backed by shared prefs files (e.g. Claude seats
+   * or pre-existing Codex chat sessions bound to a seat) so per-seat overrides do not persist
+   * into the host's shared backend prefs.json.
+   */
+  async #preservingPrefs(key, fn) {
+    const live = this.#live.get(key);
+    if (!live || live.ephemeralPrefs) return fn();
+    const factory = live.backendId === 'codex'
+      ? this.#vendor?.fileCodexPrefs
+      : live.backendId === 'claude'
+      ? this.#vendor?.fileClaudePrefs
+      : undefined;
+    if (typeof factory !== 'function') return fn();
+    const backendId = live.backendId;
+    const prev = this.#prefsOps.get(backendId) ?? Promise.resolve();
+    const op = prev.catch(() => {}).then(async () => {
+      const store = factory(this.#dataDir(backendId), this.#debug);
+      const before = store.read();
+      try {
+        return await fn();
+      } finally {
+        const after = store.read();
+        const restore = {};
+        for (const field of ['model', 'effort', 'mode', 'plan', 'permissionMode']) {
+          if (after[field] !== before[field]) restore[field] = before[field] ?? null;
+        }
+        if (Object.keys(restore).length > 0) store.write(restore);
+      }
+    });
+    const tail = op.catch(() => {});
+    this.#prefsOps.set(backendId, tail);
+    tail.finally(() => { if (this.#prefsOps.get(backendId) === tail) this.#prefsOps.delete(backendId); });
+    return op;
+  }
+
   /** A session another agent opened starts as the person's own new ones do; what it cannot take is left. */
   async #setUp(key, { model, mode, effort } = {}) {
-    for (const [what, value, set] of [['model', model, () => this.setModel(key, model)], ['mode', mode, () => this.setMode(key, mode)], ['effort', effort, () => this.setEffort(key, effort)]]) {
+    for (const [what, value, set] of [
+      ['model', model, () => this.#preservingPrefs(key, () => this.setModel(key, model))],
+      ['mode', mode, () => this.#preservingPrefs(key, () => this.setMode(key, mode))],
+      ['effort', effort, () => this.#preservingPrefs(key, () => this.setEffort(key, effort))],
+    ]) {
       if (value) await Promise.resolve().then(set).catch(error => this.#logger?.warn?.(`agents: ${key} did not take its usual ${what} (${cleanAgentDiagnostic(error.message)})`));
     }
   }
@@ -1925,7 +2491,7 @@ export class AgentHub {
     this.#closedLogs.delete(live.key);
     this.#closedLogs.set(live.key, { cwd: live.session.cwd, messages: peerMessagesOf(logOf(live)).slice(-CLOSED_LOG_MESSAGES) });
     if (this.#closedLogs.size > CLOSED_LOGS) this.#closedLogs.delete(this.#closedLogs.keys().next().value);
-    live.lent?.end();
+    live.endLeases?.();
     if (park) this.#peers?.parked(live.key); else this.#peers?.gone(live.key);
     live.feed.append({ type: 'host.closed', reason });
     this.node.feeds.delete(`s/${live.key}`);
@@ -1935,7 +2501,18 @@ export class AgentHub {
 
   #updateMetadata(live, batch) {
     for (const event of batch) {
-      if ((event.type === 'session.ready' || event.type === 'model.changed') && event.model !== undefined) live.model = event.model;
+      if ((event.type === 'session.ready' || event.type === 'model.changed') && event.model !== undefined) {
+        const changed = live.model !== event.model;
+        live.model = event.model;
+        if (changed) this.#peers?.asking();
+      }
+      if (event.type === 'effort.changed') {
+        const nextEffort = event.effort !== undefined ? event.effort : event.level;
+        if (nextEffort !== undefined && live.effort !== nextEffort) {
+          live.effort = nextEffort;
+          this.#peers?.asking();
+        }
+      }
       if ((event.type === 'session.ready' || event.type === 'session.title') && event.title !== undefined) live.title = event.title;
     }
   }
@@ -1951,26 +2528,51 @@ export class AgentHub {
     if (live.session.status === 'disposed') live.asks.clear();
   }
 
-  #updateTurns(live, batch) {
+  #updateTurns(live, batch, { notify = true } = {}) {
     for (const event of batch) {
+      if (event.parentCallId !== undefined) continue;
       if (event.type === 'turn.start') {
         const previous = live.openTurns.get(event.turn);
         if (previous) previous.ambiguous = true;
         live.activeTurn = { turn: event.turn, turnToken: ++live.turnToken };
         live.openTurns.set(event.turn, { turnToken: live.turnToken, ambiguous: previous !== undefined });
+        if (notify && event.parentCallId === undefined) {
+          this.#notifyLeases(live, 'onTurnStart', { ...live.activeTurn, instanceId: live.instanceId });
+        }
       } else if (event.type === 'turn.end') {
         const ended = live.openTurns.get(event.turn);
         // An ambiguous number stays open: no later end can say which start it closes.
-        if (!ended || ended.ambiguous) continue;
-        live.openTurns.delete(event.turn);
-        if (live.activeTurn?.turnToken === ended.turnToken) live.activeTurn = null;
-        const cancellation = live.cancellation;
-        if (cancellation?.target.turnToken === ended.turnToken && !cancellation.turnState?.ambiguous) {
-          cancellation.ended = true;
-          if (cancellation.receipt?.outcome === 'confirmed') live.cancellation = undefined;
+        if (ended && !ended.ambiguous) {
+          live.openTurns.delete(event.turn);
+          if (live.activeTurn?.turnToken === ended.turnToken) live.activeTurn = null;
+          const cancellation = live.cancellation;
+          if (cancellation?.target.turnToken === ended.turnToken && !cancellation.turnState?.ambiguous) {
+            cancellation.ended = true;
+            if (cancellation.receipt?.outcome === 'confirmed') live.cancellation = undefined;
+          }
+        }
+        if (notify && event.parentCallId === undefined) {
+          this.#notifyLeases(live, 'onTurnEnd', event.reason?.kind === 'completed' ? 'completed' : 'other');
         }
       }
     }
+  }
+
+  #notifyLease(lease, method, ...args) {
+    const fn = lease?.[method];
+    if (typeof fn !== 'function') return;
+    try {
+      const result = fn.apply(lease, args);
+      if (result && typeof result.then === 'function') {
+        result.catch(error => this.#logger?.warn?.(`agents: mcp lender ${method} failed (${cleanAgentDiagnostic(error?.message ?? error)})`));
+      }
+    } catch (error) {
+      this.#logger?.warn?.(`agents: mcp lender ${method} failed (${cleanAgentDiagnostic(error?.message ?? error)})`);
+    }
+  }
+
+  #notifyLeases(live, method, ...args) {
+    for (const lease of live.leases ?? []) this.#notifyLease(lease, method, live.key, ...args);
   }
 
   #targets(live, target) {
