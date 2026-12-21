@@ -2,6 +2,58 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 2.2.0-avf.1-xkernel · 2026-12-21
+
+### 中文
+
+把 2.2.0 合并进 `variant/xkernel`，让 X-Kernel 兼容线与主线同版本。功能与 2.2.0-avf.1 一致（跨网自建盲中继与 WebRTC P2P、同公钥统一路由与多源蜂巢、多实例成员与按席位模型、NA v1.5 插件全接缝、多后端 MCP 共享、插件门控 Android Root 基建；同样不含 Windows / Linux 桌面端、日俄西韩四语与桌面自更新链路），本条目只记变体侧的内核装配、构建链与验证。
+
+- **合并**：`main`（`e355f147b`，含 2.2.0 与 CI 修复 `66b25865d`）合入 `variant/xkernel`，merge commit `368086ce2`。冲突只有 `README.md` 与 `README.en.md` 的发行线表、下载表与 changelog 摘要段，都取主线侧。变体 diff 仍是 13 个文件、+577/−71（`AvfImage.kt` 的 `hasBundledKernel()`、`AvfVm.supported()` 用内置内核判定、`runtime/vm/init` 幂等挂载、`build.gradle.kts` 把 `bin` 加进 `noCompress`、`runtime/xkernel/` 与 `runtime/locks/xkernel.json`、`vm-image.yml` 的 Rust 工具链条目）。主线自分叉点起没动过这 13 个文件，变体补丁无需前移。
+- **CI 一次跑通**：`vm-image.yml` 在 `variant/xkernel` 上一次过（run `50742444188`，9 个步骤全 success）；artifact 2,315,912,905 B，解出 `rootfs-vm-arm64-v8a.ext4` 1,153,069,056 B、`kernel.bin` 9,448,465 B 与 `vm-manifest.json` / `vm-config.json` / `build-report.json`。
+- **镜像与内核同一提交**：`runtime/locks/xkernel.json` 仍钉 `4ae603fba9bf`；`kernel.bin` SHA-256 `302735c8…`（与 2.1.0 那次的 `613a9687…` 不同：同一源码提交、Rust 侧产物逐比特不可重现，因此以 manifest 为准并逐个核对 APK 内置文件），rootfs SHA-256 `0c981f96…`，`runtimeVersion` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm97996d59fa2c`。
+- **镜像里的 bridge 已到 0.5.0**：manifest 的 `dshGoBridge.version` 是 `0.5.0`，2.2.0-avf.1 记的「随包镜像仍是 0.4.0、多座位房间必报 `text and agents are required`」在这份镜像上不再成立（多座位房间本轮未重跑，见验证）。
+- **guest 形态不变**：2048 MiB 内存（主线 3072 MiB；X-Kernel 的 DMA streaming pool 需要 4 GiB 以下页）、workspace tmpfs 1536m、`console=ttyS0`、raw 根盘 `vda`、`init=/init`。
+
+#### 验证情况
+
+主机（Windows 11，Flutter 3.50.3 / Dart 3.14.3）：`runtime/out-vm` 换成 CI 产物后，`vm-config.json` 为 `memory_mib: 2048`、`kernel=/data/local/tmp/kernel.bin`、`params=console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2`；`vm-manifest.json` 的 kernel 段指向 `openkylin/x-kernel` `4ae603f`、`sha256 302735c8…`、`bytes 9448465`，且与 `assets/runtime-avf/kernel.bin` 的实算 SHA-256 一致。`tooling/check_docs_hygiene.py` 通过。本轮只改变体装配与文档，未重跑 `flutter analyze` 与包级测试（主线 `e355f147b` 上的那批结果仍适用）。
+
+构建产物：`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.2.0-avf.1-xkernel -- --android-skip-build-dependency-validation` 产出 `app-arm64-release.apk`（1,447,550,457 B，SHA-256 `f51d2fd9…`，`versionName 2.2.0-avf.1-xkernel` / `versionCode 12211452`，`minSdk 26`，`arm64-v8a`）。
+
+真机（长城 pd2508 / Android 16 / SDK 36，arm64-v8a，userdebug，`adb` over `10.42.37.36:5555`，桌面窗口模式）：
+
+- **装**：`adb install -r -t` 覆盖成功，`dumpsys package` 读到 `versionName=2.2.0-avf.1-xkernel`、`versionCode=12211452`、`minSdk 26`。
+- **设备上就是 CI 那份镜像**：`/data/user/0/io.github.ccch1mneyyy.dsh_app/files/runtime-avf/` 下 `image.version` = `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm97996d59fa2c`（与 `runtime/out-vm/vm-manifest.json` 一致），`kernel.bin` 9,448,465 B、`rootfs.ext4` 1,153,069,056 B。
+- **强杀冷启动**：`am force-stop` 后 `ps` 里没有 App 进程，`am start -W` 报 `TotalTime 446 ms` / `WaitTime 448 ms`，`DshLaunch: launch: first frame 396 ms, ready 423 ms, handed over 819 ms, gone 5701 ms`；virtmgr 随即建 `CID 2051`，crosvm 参数为 `--mem 2048`、内核取 `…/files/runtime-avf/kernel.bin`、6 个 9p 共享目录在列。
+- **guest 确实是 X-Kernel**：`vm-console.log` 里 `git_commit = 4ae603fba9bf…`、`target = aarch64-unknown-none-softfloat`、`smp = 2`、`[vm-init] boot: Linux 10.0.0 root ro, tmpfs /dev /tmp /root/.dsh /root/workspace`，四条 vsock 桥（`3080`/`3081`/`3082`/`3083`）与 `vm-ctl: tcp:13081` 全在。启动早期那行 `[KErrorKind::ConnectionRefused] connection refused` 是 `vm-ctl` 首次探测时 node 还没起来，紧随其后的 `vm-ctl: tcp:13081` 成功，不影响启动。
+- **工具链与权限门在变体镜像上照常**：在对话里让它跑 `uname -a; nproc; df -h /root/workspace`，引擎发起 shell 调用并等审批，点「允许本次」后返回真实输出：`Linux kylin-x 10.0.0 … aarch64 GNU/Linux`、`2`（`maxcpus=2` 生效）、`tmpfs 1.5G 0 1.5G 0% /root/workspace`（1536m 生效）。
+- **未跑**：蜂巢多座位房间（本轮只验证单对话 + shell 工具，未重跑 2.2.0 那条多实例座位链路）、跨网自建中继与 WebRTC P2P（需要两台主机）、Root（未解锁）；鸿蒙与 iOS 本轮未构建。
+
+### English
+
+Merged 2.2.0 into `variant/xkernel` so the X-Kernel compatibility line matches the mainline version. Features are **identical to 2.2.0-avf.1** (account-free encrypted blind relay with WebRTC P2P, public-key-based unified routing and multi-source Hives, multiple member instances with per-seat models, NA v1.5 full-seam plugins, multi-backend MCP sharing, plugin-gated Android Root foundation; likewise no Windows / Linux desktop app, no Japanese/Russian/Spanish/Korean, no desktop self-update path); this entry records the variant-side kernel packaging, build chain and verification only.
+
+- **Merge**: `main` (`e355f147b`, 2.2.0 plus the CI fix `66b25865d`) into `variant/xkernel`, merge commit `368086ce2`. The only conflicts were the release-line table, the download table and the changelog summary in `README.md` and `README.en.md`, all resolved from the mainline side. The variant diff is still 13 files, +577/−71 (`hasBundledKernel()` in `AvfImage.kt`, `AvfVm.supported()` keying on the bundled kernel, idempotent mounts in `runtime/vm/init`, `bin` added to `noCompress` in `build.gradle.kts`, `runtime/xkernel/` with `runtime/locks/xkernel.json`, and the Rust toolchain step in `vm-image.yml`). Mainline touched none of those 13 files since the split, so no variant patch needed forwarding.
+- **CI ran clean in one go**: `vm-image.yml` passed on `variant/xkernel` first try (run `50742444188`, all 9 steps success); the artifact is 2,315,912,905 B and unpacks to `rootfs-vm-arm64-v8a.ext4` (1,153,069,056 B), `kernel.bin` (9,448,465 B) plus `vm-manifest.json`, `vm-config.json` and `build-report.json`.
+- **Image and kernel from one commit**: `runtime/locks/xkernel.json` still pins `4ae603fba9bf`; `kernel.bin` has SHA-256 `302735c8…` (different from 2.1.0's `613a9687…`: same source commit, but the Rust-side artifact is not bit-reproducible, so the manifest is authoritative and each bundled file is checked against it), the rootfs has SHA-256 `0c981f96…`, and `runtimeVersion` is `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm97996d59fa2c`.
+- **The image now carries bridge 0.5.0**: the manifest's `dshGoBridge.version` is `0.5.0`, so the 2.2.0-avf.1 note that "the bundled image still ships 0.4.0, so a multi-seat room always fails with `text and agents are required`" no longer holds for this image (the multi-seat room was not re-run this round; see Testing).
+- **Guest shape unchanged**: 2048 MiB guest memory (mainline 3072 MiB; X-Kernel's DMA streaming pool needs pages below 4 GiB), 1536m workspace tmpfs, `console=ttyS0`, raw image `vda` root disk, `init=/init`.
+
+#### Testing
+
+Host (Windows 11, Flutter 3.50.3 / Dart 3.14.3): with the CI artifact installed into `runtime/out-vm`, `vm-config.json` reads `memory_mib: 2048`, `kernel=/data/local/tmp/kernel.bin`, `params=console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2`; the manifest's kernel section points at `openkylin/x-kernel` `4ae603f` with `sha256 302735c8…` and `bytes 9448465`, matching the SHA-256 recomputed over `assets/runtime-avf/kernel.bin`. `tooling/check_docs_hygiene.py` passes. This round only touched the variant assembly and the docs, so `flutter analyze` and the per-package suites were not re-run (the results from mainline `e355f147b` still apply).
+
+Build artifact: `tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.2.0-avf.1-xkernel -- --android-skip-build-dependency-validation` produced `app-arm64-release.apk` (1,447,550,457 B, SHA-256 `f51d2fd9…`, `versionName 2.2.0-avf.1-xkernel` / `versionCode 12211452`, `minSdk 26`, `arm64-v8a`).
+
+Device test (GreatWall pd2508, Android 16 / SDK 36, arm64-v8a, userdebug, `adb` over `10.42.37.36:5555`, running as a desktop window):
+
+- **Install**: `adb install -r -t` overwrites in place; `dumpsys package` reports `versionName=2.2.0-avf.1-xkernel`, `versionCode=12211452`, `minSdk 26`.
+- **The device runs the CI image**: under `/data/user/0/io.github.ccch1mneyyy.dsh_app/files/runtime-avf/`, `image.version` is `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm97996d59fa2c` — the same string as in `runtime/out-vm/vm-manifest.json` — with `kernel.bin` at 9,448,465 B and `rootfs.ext4` at 1,153,069,056 B.
+- **Force-stop cold start**: after `am force-stop` no app process is left in `ps`; `am start -W` reports `TotalTime 446 ms` / `WaitTime 448 ms` and `DshLaunch: launch: first frame 396 ms, ready 423 ms, handed over 819 ms, gone 5701 ms`; virtmgr then creates `CID 2051`, with crosvm taking `--mem 2048`, the kernel from `…/files/runtime-avf/kernel.bin`, and six 9p shared directories.
+- **The guest really is X-Kernel**: `vm-console.log` shows `git_commit = 4ae603fba9bf…`, `target = aarch64-unknown-none-softfloat`, `smp = 2` and `[vm-init] boot: Linux 10.0.0 root ro, tmpfs /dev /tmp /root/.dsh /root/workspace`, with all four vsock bridges (`3080`/`3081`/`3082`/`3083`) plus `vm-ctl: tcp:13081`. The early `[KErrorKind::ConnectionRefused] connection refused` line is `vm-ctl`'s first probe before node is up; the `vm-ctl: tcp:13081` right after succeeds, so it does not affect startup.
+- **Tooling and the permission gate work on the variant image too**: asking the engine to run `uname -a; nproc; df -h /root/workspace` makes it issue a shell call and wait for approval; after "允许本次" it returns real output — `Linux kylin-x 10.0.0 … aarch64 GNU/Linux`, `2` (the `maxcpus=2` cap took effect) and `tmpfs 1.5G 0 1.5G 0% /root/workspace` (the 1536m mount took effect).
+- **Not run**: the multi-seat Hive room (this round covered a single chat plus the shell tool and did not re-run the 2.2.0 multi-instance seat path), the self-hosted relay and WebRTC P2P (needs two hosts), and Root (never unlocked); HarmonyOS and iOS were not built this round.
+
 ## 2.2.0-avf.1 · 2026-12-21
 
 ### 中文
