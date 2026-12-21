@@ -186,6 +186,15 @@ function getCaseInsensitive(env, upperName) {
   return undefined;
 }
 
+/**
+ * `DSH_GO_NO_HOST_ENV_PROBE=1|true` means the caller hands in a complete environment,
+ * so nothing may widen it from host state (registry, login shell, well-known install roots).
+ */
+export function hostEnvProbeDisabled(env) {
+  const value = getCaseInsensitive(env, 'DSH_GO_NO_HOST_ENV_PROBE')?.trim().toLowerCase();
+  return value === '1' || value === 'true';
+}
+
 /** Finds Windows fnm `aliases\\default` directories (never written to the registry by `fnm env`). */
 export function resolveWindowsFnmDefaultDirs({ env = process.env, home = homedir(), existsSync = fsExistsSync } = {}) {
   const roots = [
@@ -377,8 +386,7 @@ export async function resolveCliEnvironment({
   const basePathEntries = splitPathEnv(normalizedBase[pathKey] ?? '', platform);
   const nodeDir = execPath ? (isWin ? win32.dirname(execPath) : posix.dirname(execPath)) : '';
 
-  const noProbe = getCaseInsensitive(normalizedBase, 'DSH_GO_NO_HOST_ENV_PROBE')?.trim().toLowerCase();
-  if (noProbe === '1' || noProbe === 'true') {
+  if (hostEnvProbeDisabled(normalizedBase)) {
     const env = injectNodeDir(normalizedBase, execPath, platform);
     const pKey = pathKeyOf(env, platform);
     return {

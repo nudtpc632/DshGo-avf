@@ -4,7 +4,7 @@ import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { dedupePathEntries, injectNodeDir, pathKeyOf, splitPathEnv } from './cli-env.js';
+import { dedupePathEntries, hostEnvProbeDisabled, injectNodeDir, pathKeyOf, splitPathEnv } from './cli-env.js';
 import { cleanAgentDiagnostic } from './diagnostics.js';
 
 const NPMJS = 'https://registry.npmjs.org/';
@@ -23,21 +23,25 @@ export function managerCommand(name, { env = process.env } = {}) {
   const rawPath = env[pathKeyOf(env)] ?? '';
   const pathDirs = splitPathEnv(rawPath);
   const home = homedir();
+  // These roots exist for GUI launches whose PATH is trimmed, so they are host guesses. A caller
+  // that declares `DSH_GO_NO_HOST_ENV_PROBE` supplies its own home and install roots: the ones it
+  // names through env stay searchable, the hardcoded ones would only find what it never asked for.
+  const fromHost = !hostEnvProbeDisabled(env);
   const fallbackDirs = rawPath === '' ? [] : (process.platform === 'win32'
     ? [
       env.APPDATA && join(env.APPDATA, 'npm'),
       env.PNPM_HOME,
       env.LOCALAPPDATA && join(env.LOCALAPPDATA, 'pnpm'),
       env.VOLTA_HOME && join(env.VOLTA_HOME, 'bin'),
-      join(home, '.volta', 'bin'),
-      'C:\\Program Files\\nodejs',
+      fromHost && join(home, '.volta', 'bin'),
+      fromHost && 'C:\\Program Files\\nodejs',
     ]
     : [
-      join(home, '.local', 'share', 'pnpm'),
-      join(home, 'Library', 'pnpm'),
-      join(home, '.volta', 'bin'),
-      '/opt/homebrew/bin',
-      '/usr/local/bin',
+      fromHost && join(home, '.local', 'share', 'pnpm'),
+      fromHost && join(home, 'Library', 'pnpm'),
+      fromHost && join(home, '.volta', 'bin'),
+      fromHost && '/opt/homebrew/bin',
+      fromHost && '/usr/local/bin',
     ]).filter(Boolean);
   for (const directory of dedupePathEntries([...pathDirs, ...fallbackDirs])) {
     for (const suffix of process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']) {

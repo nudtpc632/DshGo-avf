@@ -41,7 +41,43 @@ async function discover(t, installer, { javascript = false } = {}) {
   return { found: JSON.parse(stdout.trim()), command, scriptFile, node };
 }
 
+/** Resolve `pnpm`, which exists only in a well-known install root outside PATH. */
+async function locateFallbackOnly(t, installer, { probe = true } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'agent-manager-fallback-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, 'home'), pathDir = join(root, 'path');
+  const fallback = join(home, '.local', 'share', 'pnpm');
+  for (const directory of [home, pathDir, fallback]) mkdirSync(directory, { recursive: true });
+  const pnpm = join(fallback, 'pnpm');
+  writeFileSync(pnpm, `#!${process.execPath}\n`, { mode: 0o755 });
+  const script = `
+    const {managerCommand} = await import(${JSON.stringify(installer)});
+    console.log(JSON.stringify(managerCommand('pnpm') ?? null));
+  `;
+  const { stdout } = await run(process.execPath, ['--input-type=module', '-e', script], {
+    timeout: 5000,
+    env: {
+      // HOME is redirected too: the fallback roots are derived from it on POSIX.
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !['PATH', 'HOME', 'DSH_GO_NO_HOST_ENV_PROBE'].includes(name.toUpperCase()))),
+      HOME: home,
+      PATH: pathDir,
+      ...(probe ? {} : { DSH_GO_NO_HOST_ENV_PROBE: '1' }),
+    },
+  });
+  return { found: JSON.parse(stdout.trim()), pnpm };
+}
+
 for (const [name, installer] of installers) {
+  test(`${name}: DSH_GO_NO_HOST_ENV_PROBE stops PATH from being widened with fallback install roots`, posix, async t => {
+    const { found } = await locateFallbackOnly(t, installer, { probe: false });
+    assert.equal(found, null);
+  });
+
+  test(`${name}: a host PATH without the command still reaches well-known install roots`, posix, async t => {
+    const { found, pnpm } = await locateFallbackOnly(t, installer);
+    assert.deepEqual(found, { name: 'pnpm', file: pnpm, args: [] });
+  });
+
   test(`${name}: PATH discovery skips a same-name directory before a valid package manager`, posix, async t => {
     const { found, command } = await discover(t, installer);
     assert.deepEqual(found, { name: 'npm', file: command, args: [] });
