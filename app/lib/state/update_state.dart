@@ -729,7 +729,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   }
 
   ReleaseAsset? _assetOf(ReleaseInfo? release) =>
-      release == null ? null : release.apkFor(state.flavor, noproot: state.noproot);
+      release?.apkFor(state.flavor, noproot: state.noproot);
 
   /// [b] (a check's answer) against [a] (the offer on screen), for this
   /// device's installer asset. The digest on screen includes one a download pinned there.
