@@ -22,7 +22,7 @@ import 'hive_map.dart' show HiveTint;
 
 /// How long ago [time] was at [now], both in milliseconds.
 String hiveAgo(L10n l10n, int time, int now) {
-  final seconds = (now - time) ~/ 1000;
+  final seconds = time >= now ? 0 : (now - time) ~/ 1000;
   return switch (seconds) {
     < 8 => l10n.hiveJustNow,
     < 60 => l10n.hiveSecondsAgo(seconds),

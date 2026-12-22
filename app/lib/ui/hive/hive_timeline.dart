@@ -46,7 +46,9 @@ class HiveTimeline extends StatelessWidget {
     final l10n = context.l10n, theme = Theme.of(context), tint = HiveTint.of(context), head = this.head;
     final counts = List.filled(_bars, 0);
     for (final time in times) {
-      final bar = _bars - 1 - ((now - time) / span * _bars).floor();
+      // Guest clocks can be ahead of the host; keep those records at the live edge.
+      final age = max(0, now - time);
+      final bar = _bars - 1 - (age / span * _bars).floor();
       if (bar >= 0 && bar < _bars) counts[bar]++;
     }
     final part = head == null ? 1.0 : 1 - (now - head) / span;

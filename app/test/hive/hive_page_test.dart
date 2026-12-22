@@ -621,6 +621,23 @@ void main() {
     expect(find.text('发版检查'), findsOneWidget);
   });
 
+  testWidgets('future room timestamps count in the current hour', (tester) async {
+    const now = 1_000_000;
+    await open(
+      tester,
+      HiveTimeline(
+        times: [now + const Duration(hours: 8).inMilliseconds],
+        now: now,
+        head: null,
+        span: const Duration(hours: 1).inMilliseconds,
+        onSeek: (_) {},
+        onRelease: () {},
+        onLive: () {},
+      ),
+    );
+    expect(find.textContaining('1 条动态'), findsOneWidget);
+  });
+
   for (final (name, home) in [('hive', const HivePage() as Widget), ('room', const RoomPage(room: 'r1'))]) {
     testWidgets('$name: in English and at a large text size everything still fits', (tester) async {
       await open(tester, home, locale: const Locale('en'), scale: 1.6);
