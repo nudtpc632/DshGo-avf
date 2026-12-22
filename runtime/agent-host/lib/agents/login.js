@@ -1,10 +1,9 @@
 // Signing an agent CLI in from DSH Go before any session exists. Codex has a
 // device-code flow: the hub runs `codex login --device-auth` and hands the App
 // the link and one-time code it prints; the code never enters a session log.
-// agy (`agy login --no-browser`) and Claude Code (`claude auth login`) print a
-// sign-in link and read a code back: the App opens the link, and the code the
-// user brings back goes to the CLI's stdin. pi's CLI needs a terminal, so the
-// hub drives pi's own SDK through pi-auth.js: one sign-in per provider, its
+// Claude Code (`claude auth login`) prints a sign-in link and reads a code back.
+// agy uses its own interactive ACP terminal login; pi's CLI needs a terminal,
+// so the hub drives pi's own SDK through pi-auth.js: one sign-in per provider, its
 // prompts relayed to the App and answered from there.
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -24,7 +23,7 @@ const STOP_GRACE_MS = 1000;
 const GROUPED = process.platform !== 'win32';
 const CODEX = { backend: 'codex', method: 'device-code', command: 'codex login --device-auth', login: true };
 const CLAUDE = { backend: 'claude', method: 'paste-code', command: 'claude auth login', login: true };
-const AGY = { backend: 'acp:agy', method: 'paste-code', command: 'agy acp --login', login: true };
+const AGY = { backend: 'acp:agy', method: 'interactive', command: 'agy acp --login', login: true, requiresTerminal: true };
 const PI = { backend: 'acp:pi', method: 'providers', command: 'pi auth login', login: true };
 const VIEWS = { codex: CODEX, claude: CLAUDE, 'acp:agy': AGY, 'acp:pi': PI };
 const PI_HELPER = fileURLToPath(new URL('./pi-auth.js', import.meta.url));
@@ -33,7 +32,7 @@ const PI_OWNED = 'dsh-go-';
 const PI_LIST_TIMEOUT_MS = 30_000;
 const PI_LINE_MAX = 1 << 20;
 // Where a paste-code CLI may send the user: its vendor's own sign-in pages.
-const SIGN_IN_HOSTS = { claude: ['claude.com', 'claude.ai', 'platform.claude.com'], 'acp:agy': ['accounts.google.com'] };
+const SIGN_IN_HOSTS = { claude: ['claude.com', 'claude.ai', 'platform.claude.com'] };
 const outputTail = output => output.split(/\r?\n/).map(cleanAgentDiagnostic)
   .filter(line => line.trim()).slice(-20);
 
@@ -213,6 +212,8 @@ export function anyAgentInstalled(dataRoot, options = {}) {
 /** Runs a sign-in check; `job` holds its process so a cancel can stop it. */
 async function checkStatus(backend, [file, ...args], signal, job, env) {
   const effectiveEnv = env ?? process.env;
+  // agy 1.5+ has no non-interactive login-status command.
+  if (backend === 'acp:agy') return 'unknown';
   // `login status` leaves out keys in the environment, which Codex uses too.
   if (backend === 'codex' && ['OPENAI_API_KEY', 'CODEX_API_KEY'].some(name => effectiveEnv[name]?.trim())) return 'ok';
   const argv = backend === 'codex' ? ['login', 'status'] : backend === 'claude' ? ['auth', 'status'] : ['login', '--status'];
@@ -267,10 +268,9 @@ const linkChallenge = hosts => output => {
 const FLOWS = {
   codex: { args: ['login', '--device-auth'], stdin: 'ignore', challenge: deviceChallenge },
   claude: { args: ['auth', 'login'], stdin: 'pipe', challenge: linkChallenge(SIGN_IN_HOSTS.claude) },
-  'acp:agy': { args: ['login', '--no-browser'], stdin: 'pipe', challenge: linkChallenge(SIGN_IN_HOSTS['acp:agy']) },
 };
 
-/** What the CLI reads back: the code (for agy also the whole callback URL), one printable line. */
+/** What the CLI reads back: one printable line. */
 function pastedCode(value) {
   const code = typeof value === 'string' ? value.trim() : '';
   if (!/^[\x20-\x7e]+$/.test(code) || code.length >= 4096) {
@@ -400,6 +400,9 @@ export class AgentLogin {
       return unfinished(active) ? { ...view(active), auth: 'unknown' } : { ...VIEWS[backend], auth };
     }
     const command = commandOf(backend, this.#bundledClaude, options);
+    if (backend === 'acp:agy') {
+      throw new AgentError('auth-interactive-required', 'run agy acp --login in a terminal on this host');
+    }
     if (unfinished(current)) throw new AgentError('auth-busy', `${backend} is already signing in`);
     const job = { id: randomUUID(), backend, state: 'starting', env: options.env };
     this.#jobs.set(backend, job);
