@@ -1,6 +1,5 @@
-// Single-agent permission state: known/bypass helpers, asleep-chat pending mode
-// applied on resume without mutating global defaults, open.mode on create/resume,
-// setMode effective mode + syntheticBypass + error surfacing, and allowForSession.
+// Single-agent settings state: known/bypass helpers, asleep-chat pending
+// controls applied on resume without mutating global defaults, and mode fallback.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -86,6 +85,8 @@ class _FixedHost extends ActiveHostController {
 
 class _StaticAsleepChat extends AgentChatController {
   String? pickedPending;
+  String? pickedModel;
+  String? pickedEffort;
 
   @override
   AgentChatView build() => AgentChatView(
@@ -102,12 +103,39 @@ class _StaticAsleepChat extends AgentChatController {
       pendingMode: mode,
     );
   }
+
+  @override
+  void setPendingModel(String model) {
+    pickedModel = model;
+    state = AgentChatView(
+      backendId: 'claude',
+      saved: state.saved,
+      pendingMode: state.pendingMode,
+      pendingModel: model,
+      pendingEffort: state.pendingEffort,
+      hasPendingEffort: state.hasPendingEffort,
+    );
+  }
+
+  @override
+  void setPendingEffort(String? effort) {
+    pickedEffort = effort;
+    state = AgentChatView(
+      backendId: 'claude',
+      saved: state.saved,
+      pendingMode: state.pendingMode,
+      pendingModel: state.pendingModel,
+      pendingEffort: effort,
+      hasPendingEffort: true,
+    );
+  }
 }
 
 Map<String, Object?> _attachment(
   String backend,
   String sessionId, {
   String mode = 'default',
+  String? effort,
   bool syntheticBypass = false,
   List<Map<String, Object?>> events = const [],
 }) => {
@@ -124,6 +152,7 @@ Map<String, Object?> _attachment(
         for (final m in agentKnownModes(backend)) {'id': m.id, 'label': m.label},
       ],
     },
+    if (effort != null) 'effort': {'current': effort},
     if (syntheticBypass) 'syntheticBypass': true,
   },
   'events': events,
@@ -155,13 +184,18 @@ void main() {
     );
   });
 
-  test('asleep chat stores pending mode without mutating global defaults and applies it on resume', () async {
+  test('asleep chat stores pending controls without changing defaults and applies them on resume', () async {
     const host = HostRef.ssh('pc-asleep');
     final tempDir = await Directory.systemTemp.createTemp('agent_perm_test_');
     addTearDown(() => tempDir.delete(recursive: true));
 
     SharedPreferences.setMockInitialValues({
-      'agent_defaults.ssh.pc-asleep.claude': jsonEncode({'mode': 'default'}),
+      'agent_defaults.ssh.pc-asleep.claude': jsonEncode({
+        'mode': 'default',
+        'model': 'old-model',
+        'effort': 'low',
+        'learned': true,
+      }),
       'agent_session.ssh.pc-asleep.claude': jsonEncode({'sessionId': 's-old', 'cwd': '/work', 'title': 'Old chat'}),
     });
 
@@ -185,8 +219,14 @@ void main() {
         'claude',
         's-old',
         mode: (req['mode'] as String?) ?? 'default',
+        effort: 'low',
         syntheticBypass: req['mode'] == 'bypassPermissions',
       ),
+    });
+    server.handlers['model'] = (req, s) => s.push({
+      'id': req['id'],
+      'ok': true,
+      'result': {'kind': 'switched'},
     });
     server.handlers['submit'] = (req, s) => s.push({'id': req['id'], 'ok': true, 'result': {'accepted': true}});
 
@@ -216,13 +256,21 @@ void main() {
     expect(container.read(agentChatProvider).asleep, isTrue);
     expect(container.read(agentChatDefaultsProvider('claude')).mode, 'default');
 
-    // Setting pending mode on asleep chat updates controls without mutating global defaults.
-    container.read(agentChatProvider.notifier).setPendingMode('bypassPermissions');
+    // Pending controls on an asleep chat update its controls, not new-chat defaults.
+    final controller = container.read(agentChatProvider.notifier);
+    controller
+      ..setPendingMode('bypassPermissions')
+      ..setPendingModel('new-model')
+      ..setPendingEffort(null);
 
     final controls = container.read(agentChatControlsProvider);
     expect(controls.view.mode, 'bypassPermissions');
+    expect(controls.view.model, 'new-model');
+    expect(controls.view.effort, isNull);
     expect(controls.view.capabilities.modes.map((m) => m.id), contains('bypassPermissions'));
     expect(container.read(agentChatDefaultsProvider('claude')).mode, 'default');
+    expect(container.read(agentChatDefaultsProvider('claude')).model, 'old-model');
+    expect(container.read(agentChatDefaultsProvider('claude')).effort, 'low');
 
     // Sending a message wakes the conversation passing `mode: 'bypassPermissions'` in `open`.
     expect(await container.read(agentChatProvider.notifier).send('continue'), isTrue);
@@ -232,10 +280,15 @@ void main() {
     expect(openReq['mode'], 'bypassPermissions');
     // Host already applied open.mode -> no redundant `mode` op needed.
     expect(server.requests.where((r) => r['op'] == 'mode'), isEmpty);
+    expect(server.requests.where((r) => r['op'] == 'model').map((r) => r['model']), ['new-model']);
+    expect(server.requests.where((r) => r['op'] == 'effort').map((r) => r['effort']), [null]);
 
     final view = container.read(agentChatProvider);
     expect((view.started, view.mode, view.syntheticBypass, view.isBypassMode), (true, 'bypassPermissions', true, true));
+    expect((view.model, view.effort), ('new-model', null));
     expect(container.read(agentChatDefaultsProvider('claude')).mode, 'default');
+    expect(container.read(agentChatDefaultsProvider('claude')).model, 'old-model');
+    expect(container.read(agentChatDefaultsProvider('claude')).effort, 'low');
   });
 
   test('asleep chat falls back to setMode on resume when an older Host ignores open.mode', () async {
@@ -298,10 +351,15 @@ void main() {
     expect(container.read(agentChatProvider).mode, 'plan');
   });
 
-  testWidgets('pickAgentMode sets pendingMode on asleep chat without touching global defaults', (tester) async {
+  testWidgets('asleep chat picks pending controls without changing new-chat defaults', (tester) async {
     const host = HostRef.ssh('pc-pick');
     SharedPreferences.setMockInitialValues({
-      'agent_defaults.ssh.pc-pick.claude': jsonEncode({'mode': 'default'}),
+      'agent_defaults.ssh.pc-pick.claude': jsonEncode({
+        'mode': 'default',
+        'model': 'default-model',
+        'effort': 'low',
+        'learned': true,
+      }),
     });
     final asleepChat = _StaticAsleepChat();
     late WidgetRef capturedRef;
@@ -325,9 +383,17 @@ void main() {
     );
     await tester.pump();
     expect(await pickAgentMode(capturedRef, 'bypassPermissions'), isNull);
+    await pickAgentModel(capturedRef, 'asleep-model');
+    await pickAgentEffort(capturedRef, 'high');
     expect(asleepChat.pickedPending, 'bypassPermissions');
+    expect(asleepChat.pickedModel, 'asleep-model');
+    expect(asleepChat.pickedEffort, 'high');
     expect(capturedRef.read(agentChatControlsProvider).view.mode, 'bypassPermissions');
+    expect(capturedRef.read(agentChatControlsProvider).view.model, 'asleep-model');
+    expect(capturedRef.read(agentChatControlsProvider).view.effort, 'high');
     expect(capturedRef.read(agentChatDefaultsProvider('claude')).mode, 'default');
+    expect(capturedRef.read(agentChatDefaultsProvider('claude')).model, 'default-model');
+    expect(capturedRef.read(agentChatDefaultsProvider('claude')).effort, 'low');
   });
 
   test('create passes default mode, setMode surfaces errors, and allowForSession switches to bypass with fallback', () async {

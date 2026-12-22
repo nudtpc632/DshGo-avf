@@ -320,6 +320,9 @@ class AgentChatView {
     this.session,
     this.saved,
     this.pendingMode,
+    this.pendingModel,
+    this.pendingEffort,
+    this.hasPendingEffort = false,
     this.capabilities = const AgentSessionCapabilities(),
     this.opening = false,
     this.waking = false,
@@ -357,6 +360,10 @@ class AgentChatView {
 
   /// Per-conversation permission mode chosen while [asleep], applied on resume.
   final String? pendingMode;
+  final String? pendingModel;
+  final String? pendingEffort;
+  /// Distinguishes an explicit "agent default" choice (null) from no choice.
+  final bool hasPendingEffort;
   final AgentSessionCapabilities capabilities;
 
   /// Starting the session (the agent process is launching), or attaching to it.
@@ -410,6 +417,9 @@ class AgentChatView {
     session: session,
     saved: saved,
     pendingMode: pendingMode,
+    pendingModel: pendingModel,
+    pendingEffort: pendingEffort,
+    hasPendingEffort: hasPendingEffort,
     capabilities: capabilities,
     opening: opening,
     waking: waking,
@@ -429,9 +439,9 @@ class AgentChatView {
     return session?.title ?? saved?.title;
   }
 
-  String? get model => transcript.model ?? capabilities.model;
+  String? get model => pendingModel ?? transcript.model ?? capabilities.model;
   String? get mode => pendingMode ?? transcript.mode ?? capabilities.mode;
-  String? get effort => transcript.effort ?? capabilities.effort;
+  String? get effort => hasPendingEffort ? pendingEffort : transcript.effort ?? capabilities.effort;
   bool get isBypassMode => agentModeIsBypass(mode);
   bool get syntheticBypass => isBypassMode && (transcript.syntheticBypass || capabilities.syntheticBypass);
 
@@ -519,8 +529,11 @@ class AgentChatController extends Notifier<AgentChatView> {
   /// What 重试 does.
   Future<void> Function()? _again;
 
-  /// Per-conversation mode override picked while asleep; cleared on adopt or chat switch.
+  /// Per-conversation overrides picked while asleep; cleared on adopt or chat switch.
   String? _pendingMode;
+  String? _pendingModel;
+  String? _pendingEffort;
+  var _hasPendingEffort = false;
 
   /// Transient lines (a retry, a reconnect) for a snack bar.
   Stream<String> get toasts => _toasts.stream;
@@ -579,6 +592,9 @@ class AgentChatController extends Notifier<AgentChatView> {
     _turn = null;
     _again = null;
     _pendingMode = null;
+    _pendingModel = null;
+    _pendingEffort = null;
+    _hasPendingEffort = false;
     _commandsRevision = 0;
   }
 
@@ -775,8 +791,13 @@ class AgentChatController extends Notifier<AgentChatView> {
         return false;
       }
       final pendingMode = _pendingMode;
+      final pendingModel = _pendingModel;
+      final pendingEffort = _pendingEffort;
+      final hasPendingEffort = _hasPendingEffort;
       _adopt(attachment);
       if (pendingMode != null && state.mode != pendingMode) await setMode(pendingMode);
+      if (pendingModel != null && state.model != pendingModel) await setModel(pendingModel);
+      if (hasPendingEffort && state.effort != pendingEffort) await setEffort(pendingEffort);
       return true;
     } catch (error) {
       if (!ref.mounted || !identical(channel, _channel) || generation != _generation) return false;
@@ -881,6 +902,9 @@ class AgentChatController extends Notifier<AgentChatView> {
     _key = session.key;
     _again = null;
     _pendingMode = null;
+    _pendingModel = null;
+    _pendingEffort = null;
+    _hasPendingEffort = false;
     _commandsRevision = _transcript.commandsRevision;
     if (attachment.capabilities.mode case final mode?) _transcript.mode = mode;
     _transcript.syntheticBypass = attachment.capabilities.syntheticBypass;
@@ -968,8 +992,13 @@ class AgentChatController extends Notifier<AgentChatView> {
       throw const _Superseded();
     }
     final pendingMode = _pendingMode;
+    final pendingModel = _pendingModel;
+    final pendingEffort = _pendingEffort;
+    final hasPendingEffort = _hasPendingEffort;
     _adopt(attachment);
     if (pendingMode != null && state.mode != pendingMode) await setMode(pendingMode);
+    if (pendingModel != null && state.model != pendingModel) await setModel(pendingModel);
+    if (hasPendingEffort && state.effort != pendingEffort) await setEffort(pendingEffort);
   }
 
   /// Opens a new session, set up as the agent's settings choose for new chats.
@@ -1154,6 +1183,9 @@ class AgentChatController extends Notifier<AgentChatView> {
       session: identical(session, _same) ? state.session : session as AgentLiveSession?,
       saved: identical(saved, _same) ? state.saved : saved as AgentConversation?,
       pendingMode: _pendingMode,
+      pendingModel: _pendingModel,
+      pendingEffort: _pendingEffort,
+      hasPendingEffort: _hasPendingEffort,
       capabilities: capabilities ?? state.capabilities,
       opening: opening ?? false,
       waking: waking && (opening ?? false),
@@ -1419,6 +1451,33 @@ class AgentChatController extends Notifier<AgentChatView> {
   void setPendingMode(String? mode) {
     if (state.started || state.saved == null) return;
     _pendingMode = mode;
+    state = _view(
+      opening: state.opening,
+      waking: state.waking,
+      loading: state.loading,
+      stopping: state.stopping,
+      error: state.error,
+      retryable: state.retryable,
+    );
+  }
+
+  void setPendingModel(String model) {
+    if (state.started || state.saved == null) return;
+    _pendingModel = model;
+    state = _view(
+      opening: state.opening,
+      waking: state.waking,
+      loading: state.loading,
+      stopping: state.stopping,
+      error: state.error,
+      retryable: state.retryable,
+    );
+  }
+
+  void setPendingEffort(String? effort) {
+    if (state.started || state.saved == null) return;
+    _pendingEffort = effort;
+    _hasPendingEffort = true;
     state = _view(
       opening: state.opening,
       waking: state.waking,
