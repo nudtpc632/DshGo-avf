@@ -175,6 +175,8 @@ save/restore（§6）。
   `AF_VSOCK connect(cid, 3080)` 转发到 VM；`baseUrl` 对 Dart 仍是
   loopback → `DshClient` 与连接装配零改动。VM 内 `dsh web` 监听 vsock
   端口 3080（经 guest 内 vsock↔TCP 桥接，或 bridge 直接支持 vsock）。
+- 主机必须绑定固定的 3080；端口被占用时启动失败，不回退到临时端口，
+  否则已发出的 OAuth 回调地址会失效。
 - cid 由 VirtualizationService 分配（`vm list` 可见），App 从 VM 句柄获取。
 - token：launch token 每次进程启动都变。VM 内 vm-ctl 从 `/tmp/dsh-web.log`
   抓取 token，App 经 vsock 控制通道（端口 3081，guest TCP 127.0.0.1:13081）
