@@ -166,6 +166,50 @@ If DSH Go helps your workflow, please consider [giving the repository a Star on 
 - **Cross-host Hive reliability.** Hardened cross-host delivery receipts, ordering, and recovery; fixed Hive relay backpressure deadlocks and DSH Remote reconnect issues.
 - **Media, external Agents & UI polish.** Fixed image-generation approvals, Windows/OHOS issues, and collapse leaks; fixed 1970 timestamps in external Agent session lists, `acp:dsh` empty fallback, and stale temp-directory spam; fixed gray background flash on capsule expand/collapse and a pure-black annotation NaN crash in Skydive.
 
+## 2.3.2-avf.1-xkernel · 2026-12-23
+
+### 中文
+
+把 2.3.2 合并进 `variant/xkernel`，X-Kernel 兼容线与主线同版本。功能与 2.3.2-avf.1 一致（上游 2.3.1 的 Skydive 后台屏 UID 2000 修复、2.3.2 的 `GeneratedPluginRegistrant` 闪退修复；同样不含 macOS / Windows / Linux 桌面端、日俄西韩四语与原生插件插槽），本条目只记变体侧的内核装配、构建链与验证。
+
+- **合并**：`main`（`f871de6f2`，含 2.3.2 与两条 Release 正文）合入 `variant/xkernel`，merge commit `e385058e2`。冲突只在 `README.md`、`README.en.md` 的发行线表 / 下载表 / 摘要段与 `docs/changelog.md` 的新章节，全部取主线侧。变体 diff 相对 `f871de6f2` 为 12 个文件、+527/−71，变体专属文件（`runtime/xkernel/`、`runtime/locks/xkernel.json`、`vm-image.yml` 的 Rust 工具链条目、`runtime/build-vm-image.sh` 的 xkernel 分支、`AvfImage.kt` / `AvfVm.kt` 的内置内核判定）全部保留。
+- **CI 一次跑通**：`vm-image.yml` 在 `variant/xkernel` 上一次过（run `51264420230`，9 个步骤全 success，含新增的「Install the X-Kernel Rust toolchain」）；artifact `17633014905` 为 2,316,019,401 B，解出 `rootfs-vm-arm64-v8a.ext4` 1,153,122,304 B、`kernel.bin` 9,448,465 B 与 `vm-manifest.json` / `vm-config.json` / `build-report.json`。与 2.2.0 那次一样，`runtime/out-vm` 需按目录树整体替换（`assets/runtime-avf/` 子目录一并覆盖），只平铺拷文件会漏掉 APK 侧要用的那三份。
+- **镜像与内核**：`runtime/locks/xkernel.json` 仍钉 `4ae603fba9bf`；`kernel.bin` SHA-256 `8be4ff6f…`、rootfs SHA-256 `4daefb92…`，`runtimeVersion` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm01d1feb9801f`，manifest 的 `dshGoBridge.version` 为 `0.5.0`。
+- **guest 形态不变**：2048 MiB 内存（主线 3072 MiB；X-Kernel 的 DMA streaming pool 需要 4 GiB 以下页）、workspace tmpfs 1536m、`console=ttyS0`、raw 根盘 `vda`、`init=/init`。
+
+#### 验证情况
+
+构建产物：`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.2-avf.1-xkernel -- --android-skip-build-dependency-validation`，`assembleArm64Release` 888.6 s 完成，产出 `app-arm64-release.apk`（1,448,190,875 B，SHA-256 `87ec33884cf2f3126ce5d84655db8cd859a1494da0be3e3333d7c2878984025d`，`versionName 2.3.2-avf.1-xkernel` / `versionCode 12231617`，`minSdk 26`，`arm64-v8a`）。本轮只改变体装配与文档，未重跑 `flutter analyze` 与包级测试（主线 `f871de6f2` 上的那批结果仍适用）；`tooling/check_docs_hygiene.py` 通过。
+
+真机（长城 pd2508 / Android 16 / SDK 36，arm64-v8a，userdebug，`adb` over `10.42.37.36:5555`，桌面窗口模式）：
+
+- **装**：`adb install -r -t` 覆盖成功，`dumpsys package` 读到 `versionName=2.3.2-avf.1-xkernel`、`versionCode=12231617`。
+- **设备上就是 CI 那份镜像**：`runtime-avf/` 下 `image.version` = `…vm01d1feb9801f`，`kernel.bin` 9,448,465 B、`rootfs.ext4` 1,153,122,304 B，`vm-config.json` 为 `memory_mib: 2048`；逐文件算 SHA-256，`kernel.bin` 为 `8be4ff6f…`、`rootfs.ext4` 为 `4daefb92…`，与 manifest 逐字节一致。
+- **强杀冷启动**：`am force-stop` 后进程清空，`am start -W` 报 `Status: ok` / `LaunchState: COLD` / `TotalTime 559`，`DshLaunch: launch: first frame 505 ms, ready 542 ms, handed over 1004 ms, gone 6089 ms`；`crash` 缓冲区为空。随后 `virtmgr_xkernel_vm_launcher`（root）、`dsh_app`、`virtmgr_vm` 与两个 `crosvm_dsh-go` 齐全。
+- **guest 确实是 X-Kernel**：`vm-console.log` 里 `git_commit = 4ae603fba9bf…`、`target = aarch64-unknown-none-softfloat`、`smp = 2`、`config_sha256 = fb4516d7…`、`build_machine = runner@runnervmdxvd2`、`build_time = 2026-12-23T06:24:22Z`，`[vm-init] boot: Linux 10.0.0 root ro, tmpfs /dev /tmp /root/.dsh /root/workspace`，四条 vsock 桥（`3080`/`3081`/`3082`/`3083`）与 `vm-ctl: tcp:13081` 全在。启动早期一条 `[KErrorKind::ConnectionRefused]` 是 `vm-ctl` 首次探测时 node 尚未起来，紧随其后的 `vm-ctl: tcp:13081` 成功，不影响启动。
+- **未跑**：蜂巢多座位房间（本轮只到冷启动与引擎可用）、跨网自建中继与 WebRTC P2P（需要两台主机）、Root（未解锁）、Skydive 后台屏的 Shizuku / 无线 ADB 配对分支（上游 2.3.1 只动这条路径，真机停在空闲桌面态）；鸿蒙与 iOS 本轮未构建。
+
+### English
+
+Merged 2.3.2 into `variant/xkernel` so the X-Kernel compatibility line matches the mainline version. Features are **identical to 2.3.2-avf.1** (upstream 2.3.1's Skydive background-screen UID 2000 fix and 2.3.2's `GeneratedPluginRegistrant` launch-crash fix; likewise no macOS / Windows / Linux desktop app, no Japanese/Russian/Spanish/Korean, no native plugin slots); this entry records the variant-side kernel packaging, build chain and verification only.
+
+- **Merge**: `main` (`f871de6f2`, carrying 2.3.2 plus both release bodies) into `variant/xkernel`, merge commit `e385058e2`. Conflicts were limited to the release-line table, download table and summary block in `README.md` / `README.en.md` and the new `docs/changelog.md` sections, all resolved from the mainline side. The variant diff against `f871de6f2` is 12 files, +527/−71, and every variant-only file survived (`runtime/xkernel/`, `runtime/locks/xkernel.json`, the Rust toolchain step in `vm-image.yml`, the xkernel branch in `runtime/build-vm-image.sh`, the bundled-kernel detection in `AvfImage.kt` / `AvfVm.kt`).
+- **CI ran clean in one go**: `vm-image.yml` passed on `variant/xkernel` first try (run `51264420230`, all 9 steps success, including the new "Install the X-Kernel Rust toolchain"); artifact `17633014905` is 2,316,019,401 B and unpacks to `rootfs-vm-arm64-v8a.ext4` (1,153,122,304 B), `kernel.bin` (9,448,465 B) plus `vm-manifest.json`, `vm-config.json` and `build-report.json`. As with 2.2.0, `runtime/out-vm` has to be replaced as a whole directory tree (`assets/runtime-avf/` included) — copying the files flat drops the three the APK needs.
+- **Image and kernel**: `runtime/locks/xkernel.json` still pins `4ae603fba9bf`; `kernel.bin` has SHA-256 `8be4ff6f…`, the rootfs `4daefb92…`, `runtimeVersion` is `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm01d1feb9801f`, and the manifest's `dshGoBridge.version` is `0.5.0`.
+- **Guest shape unchanged**: 2048 MiB guest memory (mainline 3072 MiB; X-Kernel's DMA streaming pool needs pages below 4 GiB), 1536m workspace tmpfs, `console=ttyS0`, raw image `vda` root disk, `init=/init`.
+
+#### Testing
+
+Build artifact: `tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.2-avf.1-xkernel -- --android-skip-build-dependency-validation`, `assembleArm64Release` finished in 888.6 s and produced `app-arm64-release.apk` (1,448,190,875 B, SHA-256 `87ec33884cf2f3126ce5d84655db8cd859a1494da0be3e3333d7c2878984025d`, `versionName 2.3.2-avf.1-xkernel` / `versionCode 12231617`, `minSdk 26`, `arm64-v8a`). This round only touched the variant assembly and the docs, so `flutter analyze` and the per-package suites were not re-run (the results from mainline `f871de6f2` still apply); `tooling/check_docs_hygiene.py` passes.
+
+Device test (GreatWall pd2508, Android 16 / SDK 36, arm64-v8a, userdebug, `adb` over `10.42.37.36:5555`, running as a desktop window):
+
+- **Install**: `adb install -r -t` overwrites in place; `dumpsys package` reports `versionName=2.3.2-avf.1-xkernel`, `versionCode=12231617`.
+- **The device runs the CI image**: under `runtime-avf/`, `image.version` is `…vm01d1feb9801f` with `kernel.bin` at 9,448,465 B and `rootfs.ext4` at 1,153,122,304 B, and `vm-config.json` says `memory_mib: 2048`. Hashing each file on device gives `8be4ff6f…` for `kernel.bin` and `4daefb92…` for `rootfs.ext4`, matching the manifest byte for byte.
+- **Force-stop cold start**: after `am force-stop` no process is left; `am start -W` reports `Status: ok` / `LaunchState: COLD` / `TotalTime 559`, and `DshLaunch` logs `first frame 505 ms, ready 542 ms, handed over 1004 ms, gone 6089 ms`; the `crash` buffer is empty. `virtmgr_xkernel_vm_launcher` (root), `dsh_app`, `virtmgr_vm` and two `crosvm_dsh-go` processes all come up.
+- **The guest really is X-Kernel**: `vm-console.log` shows `git_commit = 4ae603fba9bf…`, `target = aarch64-unknown-none-softfloat`, `smp = 2`, `config_sha256 = fb4516d7…`, `build_machine = runner@runnervmdxvd2`, `build_time = 2026-12-23T06:24:22Z` and `[vm-init] boot: Linux 10.0.0 root ro, tmpfs /dev /tmp /root/.dsh /root/workspace`, with all four vsock bridges (`3080`/`3081`/`3082`/`3083`) plus `vm-ctl: tcp:13081`. The early `[KErrorKind::ConnectionRefused]` line is `vm-ctl`'s first probe before node is up; the `vm-ctl: tcp:13081` right after succeeds, so it does not affect startup.
+- **Not run**: the multi-seat Hive room (this round stopped at a cold start with the engine usable), the self-hosted relay and WebRTC P2P (needs two hosts), Root (never unlocked), and Skydive's Shizuku / wireless ADB pairing branch that upstream 2.3.1 touches (the device sat on an idle desktop); HarmonyOS and iOS were not built this round.
+
 ## 2.2.0-avf.1-xkernel · 2026-12-21
 
 ### 中文
