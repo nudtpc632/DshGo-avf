@@ -103,7 +103,11 @@ class GatewayPeer {
       for (final message in reader.add(chunk)) {
         _noise == null ? _handshake(message) : _transport(message);
       }
-    }, onDone: () => unawaited(_frames.close()));
+    },
+      // A torn-down transport (the client closing a socket races an RST) ends the peer like EOF
+      // does; left unhandled it would surface as an uncaught error in whichever test is running.
+      onError: (Object _) => unawaited(_frames.close()),
+      onDone: () => unawaited(_frames.close()));
   }
 
   void _handshake(Uint8List message) {

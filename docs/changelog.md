@@ -2,6 +2,170 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 2.3.2 · 2026-12-23
+
+### 中文
+
+- **Android 紧急修复** 修复 2.3.1 正式包缺少 Flutter 插件注册代码导致的启动闪退。已安装 2.3.1 且无法打开应用的用户，请下载完整 APK 直接覆盖安装，保留应用数据。请勿卸载或清除数据。
+- **Skydive 实验室** 保留 Shizuku 和自连 ADB 下 UID 2000 与调用包名不匹配的修复。2.3.0 用户可直接增量更新到 2.3.2。
+
+### English
+
+- **Android hotfix** Restored Flutter plugin registration to fix the launch crash in 2.3.1. If you cannot open 2.3.1, install the full APK over it to keep your data. Do not uninstall the app or clear its data.
+- **Skydive Lab** Includes the fix for the UID 2000 package mismatch with Shizuku and wireless ADB. Users on 2.3.0 can update directly to 2.3.2 with a delta.
+
+## 2.3.1 · 2026-12-23
+
+### 中文
+
+- **Android · Skydive 实验室** 修复部分设备使用 Shizuku 或自连 ADB 时，发送第一条指令后因系统校验调用包名与 UID 2000 失败，导致「后台屏」无法启动的问题。已配对的设备无需重新配对。
+
+### English
+
+- **Android · Skydive Lab** Fixed a startup failure on some devices where sending the first instruction with Shizuku or wireless ADB connected triggered a package name mismatch for UID 2000. Existing ADB pairings remain valid.
+
+## 2.3.2-avf.1 · 2026-12-23
+
+### 中文
+
+同步上游 `2.3.2`（`6887ed0eb`…`af72dd41c`，即 `2743e6e3f` Skydive 修复、`515d12c88` 发 2.3.1、`af72dd41c` 修 2.3.1 启动闪退并发 2.3.2，共 3 个提交）。本条目按实际范围记取用、镜像与验证。排除项与 2.3.0-avf.1 相同：不含 macOS / Windows / Linux 桌面端，不含日 / 俄 / 西 / 韩四语，不含原生插件插槽。
+
+本版内容：
+
+- **Skydive「后台屏」启动修复（`2743e6e3f` / 上游 #4273）**：部分设备经 Shizuku 或无线 ADB 连接时，发第一条指令后 Shell 读系统设置会带上调用包名，撞上 UID 2000 的校验直接失败，「后台屏」起不来。修复新增 `SkydiveShellSettings.kt`，改为由被调用的 shell 侧读设置并只回传需要的键，`SkydiveStreamSession.kt` 相应改走这条路径；已配对的设备无需重新配对。Kotlin 侧 `SkydiveStreamSessionTest.kt` 补了 53 行用例覆盖这条链路。
+- **2.3.1 启动闪退的口子在本仓库不存在（`af72dd41c` / 上游 #4285）**：上游 2.3.1 的正式包漏掉 Flutter 插件注册代码（`GeneratedPluginRegistrant`），Dart 插件在 `main()` 之前就调 Java API，`libdartjni.so` 还没初始化，`FindClass` 空指针段错误、一开就闪退。上游 2.3.2 补回注册代码，并把 `tooling/check_apk_jni.py` 的必需类清单加上 `Lio/flutter/plugins/GeneratedPluginRegistrant;`，`build-apk.sh` 的失败提示同步改口径。本仓库的包一开始就带该注册类，用新的 `check_apk_jni.py` 复验通过；本版随之取名 2.3.2-avf.1，不单独发一个存在闪退风险的 2.3.1-avf.1。
+- **`app/lib/l10n/gen/` 仍不追踪**（#58 阶段 A），l10n 由源重新生成；`runtime/patches/`、`runtime/locks/` 与 `runtime/bridge/dsh-go-bridge` 上游本轮零改动，补丁链指纹与 bridge 版本（`0.5.0`）都不变。
+
+上游 `515d12c88` 与 `af72dd41c` 里的版本号部分只改版本号（`app/pubspec.yaml`、`app/lib/state/app_info.dart`、两份 README 的版本行与 `docs/changelog.md`），这些位置在本仓库跟随上游取 2.3.2，`-avf.N` 后缀只在发版时用 `--build-name` 打在 APK 的 `versionName` 上（与 2.1.0-avf.1 / 2.2.0-avf.1 一致，`tooling/test_build_number.py` 要求 pubspec 与 `app_info.dart` 的默认值一致）。
+
+#### 验证情况
+
+生成物与文档门禁：#58 阶段的 `l10n_merge.py --check`（114 parts / 11981 keys）、`guide_sync.py --check`、`make_replay_viewer.py --check`、`sdk/plugin-kit/scripts/sync-skill.mjs --check`、`tooling/check_docs_hygiene.py` 全通；`flutter analyze` 0 error / 0 warning（1986 条 `deprecated_member_use` info 仍为既有基线）。`tooling/check_runtime_bundle.py arm64` 通过（schema 1，5 个文件）。
+
+随包 AVF guest 镜像沿用 2.3.0-avf.1 那份 CI 产物（`vm-image.yml` run `51223610042`）：`runtimeVersion` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38`，`rootfs-vm-arm64-v8a.ext4` 1,153,122,304 B、SHA-256 `b4c249a5…`、与 manifest 一致，`vm-config.json` 为 `memory_mib: 3072`、`maxcpus=2`。上游 2.3.1 没有动 `runtime/`，因此不重跑镜像流水线。
+
+#### 构建产物
+
+`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.2-avf.1 -- --android-skip-build-dependency-validation`，`assembleArm64Release` 643.8 s 完成：
+
+- `app-arm64-release.apk` 1,438,709,536 B，SHA-256 `ce8abef853441e96af250669292648e1cf2d9c413bb1464c492a2e95ebb5dcff`；
+- `versionName=2.3.2-avf.1`，`versionCode=12231144`（由构建分钟推导），`minSdk=26`，`targetSdk=28`，仅 arm64-v8a；
+- 本机没有 `app/android/key.properties`，APK 为 debug 签名。
+
+`--android-skip-build-dependency-validation` 是因为本机 AGP 9.1.0 低于 Flutter 3.50.3 要求的 9.1.1，只跳过版本校验，不影响产物。
+
+#### 真机
+
+`pd2508` / GreatWall_Computer / Android 16（SDK 36）/ userdebug，adb over TCP `10.42.37.36:5555`。
+
+- `adb install -r -t` 成功；`dumpsys package` 回读 `versionName=2.3.2-avf.1`、`versionCode=12231144`、`minSdk=26`、`targetSdk=28`。
+- 冷启动 `am start -W` 报 `WaitTime 10034`（`LaunchState: UNKNOWN`，含过渡动画，不作为耗时结论）；`DshLaunch` 记 `first frame 433 ms, ready 470 ms, handed over 701 ms, gone 6091 ms`。
+- 引擎随包起来：`virtmgr` 用 `crosvm` 起非受保护 VM（`cid: 2048`、`--mem 3072`、`maxcpus=2`），内核取设备 virt APEX 的 `microdroid_kernel`，六个共享目录 `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` 以 9p 挂载；`virtmgr` 对 `runtime-avf/rootfs.ext4` 打印 `unknown partition` 警告，属既有正常路径。
+- guest `image.version` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38`，`rootfs.ext4` 1,153,122,304 B，`vm-config.json` 为 `memory_mib: 3072`；`vm-console.log` 记到 `[vm-init] starting dsh web on 127.0.0.1:3080` 与四条 vsock 转发建立。
+- 界面显示「本机 · 运行中」，引擎可用。Skydive 与蜂巢（Agent Hive）本轮**未在真机复测**：上游 2.3.1 只动 Skydive 后台屏的 Shell 读设置路径，真机停在空闲桌面态，Shizuku / 无线 ADB 配对分支没被触发，故本条只主张「已装可跑」。
+
+### English
+
+Synced upstream `2.3.2` (`6887ed0eb`…`af72dd41c` — the `2743e6e3f` Skydive fix, the `515d12c88` 2.3.1 release, and `af72dd41c`, which fixes the 2.3.1 launch crash and ships 2.3.2: 3 commits). This entry records the take, the image and the verification. Exclusions are the same as 2.3.0-avf.1: no macOS / Windows / Linux desktop app, no Japanese / Russian / Spanish / Korean, no native plugin slots.
+
+What is in this release:
+
+- **Skydive "background screen" startup fix (`2743e6e3f` / upstream #4273).** On some devices connected over Shizuku or wireless ADB, the shell that reads system settings after the first instruction carried the calling package name and tripped the UID 2000 check, so the background screen never started. The fix adds `SkydiveShellSettings.kt` so the invoked shell reads the settings itself and returns only the requested keys, and routes `SkydiveStreamSession.kt` through it; existing ADB pairings stay valid. The Kotlin `SkydiveStreamSessionTest.kt` gained 53 lines covering that path.
+- **The 2.3.1 launch crash never applied here (`af72dd41c` / upstream #4285).** Upstream's 2.3.1 release build was missing the Flutter plugin registration (`GeneratedPluginRegistrant`), so a Dart plugin called a Java API before `main()`, `libdartjni.so` was not yet initialized, and `FindClass` null-dereferenced into a segfault at launch. 2.3.2 restores the registrant and adds `Lio/flutter/plugins/GeneratedPluginRegistrant;` to the required-class list in `tooling/check_apk_jni.py`, with `build-apk.sh` saying so on failure. Our build carried the registrant from the start and passes the updated `check_apk_jni.py`, so this release takes the 2.3.2 name instead of shipping a 2.3.1-avf.1 that could crash.
+- **`app/lib/l10n/gen/` is still not tracked** (#58 phase A), so l10n regenerates from source. Upstream touched neither `runtime/patches/`, `runtime/locks/` nor `runtime/bridge/dsh-go-bridge` this round, so the patch-chain fingerprints and the bridge version (`0.5.0`) are unchanged.
+
+The version-string parts of upstream `515d12c88` and `af72dd41c` only move version strings (`app/pubspec.yaml`, `app/lib/state/app_info.dart`, the version lines in both READMEs and `docs/changelog.md`); this fork follows upstream at 2.3.2 in those files, and the `-avf.N` suffix is applied to the APK `versionName` by `--build-name` at release time only — same as 2.1.0-avf.1 and 2.2.0-avf.1, because `tooling/test_build_number.py` requires the pubspec version and the `app_info.dart` default to match.
+
+#### Testing
+
+Generation and doc gates from #58 phase A: `l10n_merge.py --check` (114 parts / 11981 keys), `guide_sync.py --check`, `make_replay_viewer.py --check`, `sdk/plugin-kit/scripts/sync-skill.mjs --check` and `tooling/check_docs_hygiene.py` all pass; `flutter analyze` reports 0 errors / 0 warnings (the 1986 `deprecated_member_use` infos are still the existing baseline). `tooling/check_runtime_bundle.py arm64` passes (schema 1, 5 files).
+
+The bundled AVF guest image is the CI artifact from 2.3.0-avf.1 (`vm-image.yml` run `51223610042`): `runtimeVersion` is `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38`, `rootfs-vm-arm64-v8a.ext4` is 1,153,122,304 B with SHA-256 `b4c249a5…` matching the manifest, and `vm-config.json` says `memory_mib: 3072`, `maxcpus=2`. Upstream 2.3.1 did not touch `runtime/`, so the image pipeline was not re-run.
+
+#### Build
+
+`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.2-avf.1 -- --android-skip-build-dependency-validation`, `assembleArm64Release` finished in 643.8 s:
+
+- `app-arm64-release.apk` is 1,438,709,536 B, SHA-256 `ce8abef853441e96af250669292648e1cf2d9c413bb1464c492a2e95ebb5dcff`;
+- `versionName=2.3.2-avf.1`, `versionCode=12231144` (derived from the build minute), `minSdk=26`, `targetSdk=28`, arm64-v8a only;
+- there is no `app/android/key.properties` here, so the APK is debug-signed.
+
+`--android-skip-build-dependency-validation` is needed because the local AGP is 9.1.0 while Flutter 3.50.3 wants 9.1.1; it only skips the version check and does not change the artifact.
+
+#### Real device
+
+`pd2508` / GreatWall_Computer / Android 16 (SDK 36) / userdebug, adb over TCP `10.42.37.36:5555`.
+
+- `adb install -r -t` succeeded; `dumpsys package` reads back `versionName=2.3.2-avf.1`, `versionCode=12231144`, `minSdk=26`, `targetSdk=28`.
+- Cold start via `am start -W` reported `WaitTime 10034` (`LaunchState: UNKNOWN`, includes the transition animation, so not a timing claim); `DshLaunch` logged `first frame 433 ms, ready 470 ms, handed over 701 ms, gone 6091 ms`.
+- The engine starts with the app: `virtmgr` launches a non-protected `crosvm` VM (`cid: 2048`, `--mem 3072`, `maxcpus=2`) against the device virt APEX `microdroid_kernel`, with the six shared directories `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` mounted over 9p; `virtmgr` prints an `unknown partition` warning for `runtime-avf/rootfs.ext4`, which is the existing normal path.
+- The guest `image.version` is `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38` with a 1,153,122,304 B `rootfs.ext4` and `memory_mib: 3072` in `vm-config.json`; `vm-console.log` shows `[vm-init] starting dsh web on 127.0.0.1:3080` and four vsock forwards coming up.
+- The UI shows "本机 · 运行中", so the engine is usable. Skydive and the agent hive were **not re-tested** on device this round: upstream 2.3.1 only touches Skydive's background-screen shell settings path, and the device sat on an idle desktop so the Shizuku / wireless ADB pairing branch never ran. This entry only claims install-and-run.
+
+## 2.3.0 · 2026-12-22
+
+### 中文
+
+欢迎来到 **DSH Go `2.3.0`**！本次版本迎来两大里程碑：Android 端全新实验功能 **Skydive 实验室**正式合入主线，让你能直接与 ChatGPT 实时共享屏幕、开口对话、看它在屏幕上落笔圈画并替你操控手机；与此同时，**macOS（Apple 芯片 / Intel）与 Linux x64 桌面端**正式加入，与 Windows 一起实现桌面三端齐发；蜂巢（Agent Hive）与伙伴小屋也迎来 Super Agent 总控台与 WebDSH / 官方 DSH Desktop 互通升级。
+
+如果 DSH Go 帮到了你，欢迎去 [GitHub 给仓库点一颗 Star](https://github.com/ccch1mneyyy/dsh-go) 支持一下！
+
+#### 新功能
+
+- **重磅实验功能：Skydive 实验室（Android 实时看屏、语音对话、画屏批注与控屏执行）。**
+  - **边看、边说、边操作**：在 Android 端开启 Skydive 并登录支持 Skydive 的 ChatGPT 订阅账号（凭据加密存于本机）后，写下任务或直接留空开口说话，即可将所选屏幕（及可选麦克风）实时共享给 ChatGPT，由它实时看懂屏幕内容、语音回应并直接动手执行操作。
+  - **三种操控方式按需切换**：支持**「后台屏」**（在独立虚拟屏后台干活、你继续正常刷手机，单次任务默认走后台屏）、**「主屏」**（经 Shizuku / 无线 ADB / Root 直控眼前屏幕）与**「主屏 · 无障碍」**（无需 Shizuku，开启系统无障碍即可使用）。
+  - **实时语音、无限画屏批注与双模式可视光标**：支持实时语音外放与随时打断播报、实时字幕展示；AI 可在屏幕上自由落笔圈选与箭头批注（取消笔画数量与点数上限，历史笔画自动合成底图、千级笔画零卡顿，支持一键清除）；提供**「丝滑优先」**（默认，光标滑到位后二次复核安全规则再点击）与**「速度优先」**（零等待即时落点）两种光标手感。
+  - **全新居中展开灵动悬浮岛与严格安全护栏**：与手机操控条共用全新的「先宽后高」平滑展开悬浮岛（告别展开抖动），实时显示共享/等你确认/安全暂停状态；须手动点击「开始」才会开启共享，银行、支付、密码等敏感页面完整沿用手机操控安全规则。
+- **桌面端三平台齐发：新增 macOS（Apple 芯片 & Intel）与 Linux x64，全桌面统一升级。**
+  - **全新 macOS 桌面端（macOS 13+，`.dmg` 双架构）**：原生壳深度适配——系统红绿灯居中融入 40pt 标题栏（全屏/缩放/浅深色切换自动归位）、跟随 App 六语切换的原生菜单栏与 `⌘` 快捷键、单色模板菜单栏图标、`⌘V` 粘贴图/文件与拖拽上传、提示音、登录项自启、关窗收起与 `⌘Q` 优雅停主机，密钥安全存入登录钥匙串；内置 Node 22 与 npm 并支持应用内下载 `.dmg` 校验签名原地更新（暂未 Apple 公证，首次打开请在系统设置放行）。
+  - **全新 Linux x64 桌面端（自包含 `.AppImage` / `.tar.gz`）**：基于 Ubuntu 22.04（glibc 2.35）基线内嵌 Node 22，解压或双击即用，AppImage 升级后自动更新桌面自启项路径。
+  - **Windows 桌面端持续同步（`-setup.exe` / `.zip`）**：与 macOS / Linux 共用统一桌面壳、独立主机与加密网关。
+- **蜂巢（Agent Hive）生态互通与体验全面焕新。**
+  - **接入 WebDSH 与官方 DSH Desktop**：支持与 WebDSH 及官方 DSH Desktop 互通，复用原生会话与插件并支持会话邀请、群成员选择与本地日志补全 ACP 历史。
+  - **同后端多实例成员 & 逐席位精细配置**：同一 Agent 后端可在蜂巢中添加多个独立实例成员，支持按席位独立配置模型、思考深度与工作区，普通成员也可按需拉人协作。
+  - **蜂巢群聊与总览重排**：群聊支持「气泡（默认，顶嵌被回复原话）」与「纯文字」双排版，抬头清晰标注谁问谁、谁回复谁与时间；重构蜂巢总览、成员侧栏与可拖拽时间轴。
+- **伙伴小屋升级为蜂巢 Super Agent 总控台 & 「她一直在」原地对话。**
+  - **Super Agent 总控台与精修视觉**：伙伴小屋可直接作为蜂巢总控台调度多 Agent，工具与蜂巢改用卡片呈现；新增思考与工具过程默认隐藏开关，精修无框三轴与流光表现，聊天页支持按设备记忆「气泡 / 纯文字」。
+  - **「她一直在」看屏吐槽原地续聊**：点她或点看屏吐槽即可原地展开同一条对话（自动带上当时看到的内容）并汇入记忆整理。
+- **媒体生图多渠道拓展**：拓展 **千问、智谱、MiniMax、xAI** 渠道支持，完善媒体与模型配置。
+
+#### 修复
+
+- **蜂巢与跨主机稳定性。** 强化跨主机 Agent 提问/接手/撤回回执与投递顺序，修复蜂巢中继回卷流控死锁与 DSH Remote 重连恢复隐患。
+- **生图、外部 Agent 与 UI 细节修复。** 修复生图审批、Windows / 鸿蒙适配与折叠泄漏；修复外部 Agent 会话列表 1970 时间戳、`acp:dsh` 空白回退与失效临时目录刷屏；修复胶囊/卡片收展换位时露出方形灰底以及 Skydive 纯黑批注色 NaN 闪退问题。
+
+### English
+
+Welcome to **DSH Go `2.3.0`**! This release marks two major milestones: the experimental **Skydive Lab** on Android arrives on `main` — letting ChatGPT view your chosen screen live, talk with you by voice, annotate directly on screen, and operate your phone hands-free — alongside full **macOS (Apple Silicon & Intel)** and **Linux x64** Desktop apps joining Windows for complete three-platform desktop parity, plus Companion Room's upgrade into a Hive Super Agent console and WebDSH / official DSH Desktop integration.
+
+If DSH Go helps your workflow, please consider [giving the repository a Star on GitHub](https://github.com/ccch1mneyyy/dsh-go)!
+
+#### New Features
+
+- **Spotlight — Skydive Lab (Android live screen sharing, voice, on-screen annotations & control).**
+  - **See, speak, and act in real time:** Sign into an eligible ChatGPT subscription (credentials encrypted locally), describe a task or simply start speaking, and share your chosen screen (plus optional microphone) live with ChatGPT so it can see what is on screen, respond by voice, and drive actions directly.
+  - **Three control modes:** Choose **Background display** (operates on an isolated virtual display while you keep using your phone; default for single tasks), **Main screen** (via Shizuku, wireless ADB, or Root), or **Main screen · Accessibility** (works without Shizuku).
+  - **Live voice, unlimited on-screen drawings & dual pointer feel:** Includes live voice with speaker/interrupt controls and captions, unlimited on-screen pen/callout annotations (older strokes flatten onto a backing bitmap for lag-free rendering with one-tap clear), and selectable pointer modes — **Smooth first** (default, glides into place and re-checks safety rules before tapping) or **Speed first** (instant taps).
+  - **Refined floating island & safety guardrails:** Shares the new jitter-free center-expanding floating island with Phone Control to show sharing, approval, and safety-pause states; sharing starts only on explicit tap, and sensitive screens (banking, payments, passwords) inherit all Phone Control safety blocks.
+- **Full Desktop Trio — New macOS (Apple Silicon & Intel) & Linux x64 alongside Windows.**
+  - **macOS Desktop (macOS 13+, Apple Silicon & Intel `.dmg`):** Native shell with vertically centered traffic lights in a 40pt title bar, 6-language localized menu bar with `⌘` shortcuts, monochrome template menu bar icon, `⌘V` image/file paste & drag-and-drop, sound cues, Launch at Login, hide-on-close / clean `⌘Q` host shutdown, Login Keychain storage, bundled Node 22 + npm, and SHA-256/signature-verified in-app `.dmg` updates (not yet Apple-notarized; allow on first launch in System Settings).
+  - **Linux x64 Desktop (`.AppImage` & `.tar.gz`):** Self-contained Ubuntu 22.04 (glibc 2.35) baseline with bundled Node 22 and automatic autostart path updates when upgrading AppImages.
+  - **Windows Desktop (`-setup.exe` & `.zip`):** Continues in lockstep on the shared desktop shell, managed host, and encrypted gateway.
+- **Agent Hive ecosystem & UX overhaul.**
+  - **WebDSH & official DSH Desktop integration:** Interoperates with WebDSH and official DSH Desktop with native session/plugin reuse, session invites, member picking, and local-log ACP history backfill.
+  - **Multi-instance backends & per-seat configuration:** Add multiple instances of the same backend into a Hive, configure model / reasoning effort / workspace per seat, and let members invite peers on demand.
+  - **Refreshed Hive group chat & overview:** Switchable Bubble (default, with embedded reply quotes) and Plain-text styles with explicit sender/recipient headers and timestamps, redesigned overview/member sidebar, and a seekable activity timeline.
+- **Companion Room as Hive Super Agent Console & inline "Always Here" chat.**
+  - **Super Agent hub & UI polish:** Companion Room can orchestrate Hives directly with card-based tool/Hive rows, a default-hide toggle for reasoning/tool traces, refined frameless tri-axis/aurora visuals, and per-device Bubble/Plain-text preference.
+  - **Inline chat from screen commentary:** Tap your companion or a screen remark to expand the same conversation in place (carrying what was seen on screen) and fold it into memory consolidation.
+- **Expanded media channels:** Added **Qwen, Zhipu, MiniMax, and xAI** provider channels for media and models.
+
+#### Fixes
+
+- **Cross-host Hive reliability.** Hardened cross-host delivery receipts, ordering, and recovery; fixed Hive relay backpressure deadlocks and DSH Remote reconnect issues.
+- **Media, external Agents & UI polish.** Fixed image-generation approvals, Windows/OHOS issues, and collapse leaks; fixed 1970 timestamps in external Agent session lists, `acp:dsh` empty fallback, and stale temp-directory spam; fixed gray background flash on capsule expand/collapse and a pure-black annotation NaN crash in Skydive.
+
 ## 2.2.0-avf.1-xkernel · 2026-12-21
 
 ### 中文
@@ -133,56 +297,6 @@ Build artifact: `tooling/build-apk.sh -f arm64 --release --no-companion --no-sta
 Device test (GreatWall `pd2508`, Android 16 / SDK 36, arm64-v8a, userdebug, `adb` over `10.42.37.36:5555`, AVF backend, installed 2026-12-21 09:46): **the single-agent Hive room path runs end to end** 鈥?Settings 鈫?Agents 鈫?Hive shows "1 device 路 1 agent / nothing done together yet"; after opening rooms (goal `ls /root/workspace`, then `count the dart files under lib`), "ask every time" intercepts the agent's commands one by one, "allow in this room" lets the member finish, the board goes from 0/1 to 1/1 and the room concludes with a real answer. **The multi-instance seat path does not pass**: with two DSH seats started together the app shows "not delivered: text and agents are required"; see the known issue below. Root was never unlocked, so that path **did not run**; the self-hosted relay and WebRTC P2P need two hosts and **did not run**; HarmonyOS and iOS were not built this round.
 
 Known issue (shipping with this release, tracked separately): the bundled AVF guest image still carries `dsh-go-bridge` 0.4.0, while this release's client sends `members`, and 0.4.0's `room-open` only reads `agents` 鈥?so a multi-seat room always fails on device. `runtime/out-vm` is a build-machine artifact and is not tracked, and this build machine has neither WSL nor Docker, so rebuilding the ext4 needs `vm-image.yml` to run on Linux. Until that chain is fixed, the multi-agent seat feature in `v2.2.0-avf.1` is unusable on device; single-agent rooms are unaffected.
-
-## 2.1.0-avf.1-xkernel · 2026-12-18
-
-### 中文
-
-把 2.1.0 合并进 `variant/xkernel`，让 X-Kernel 兼容线与主线同版本。功能与 2.1.0-avf.1 **完全一致**（蜂巢 / 蜂群多 Agent 协同、分席位权限与集中审批、跨设备蜂群互通、多 Agent 模型渠道与回环网关；同样不含 Windows 桌面端、日俄西韩四语与原生插件插槽），本条目只记变体侧的内核装配、构建链与验证。
-
-- **合并**：`main`（`b7cd893d5`）合入 `variant/xkernel`，与变体分叉点 `708c6e10d` 之间主线领先 152 个提交、变体侧 3 个提交。唯一冲突是 `THIRD_PARTY_NOTICES.md`（保留主线的 DSH `0.3.0-rc.2` 条目并追加 X-Kernel 条目）。变体 diff 仍只有 11 个文件、+516/−71：`AvfImage.kt` 改用 `hasBundledKernel()` 并同时校验 `kernel.bin` 与 rootfs，`runtime/vm/init` 改为幂等挂载，`build.gradle.kts` 把 `bin` 加进 `noCompress`、删掉已被 `resolutionStrategy.force` 覆盖的冗余 `bcprov` 依赖。主线自分叉点起没动过 `AvfImage.kt`、`AvfVm.kt`、`runtime/build-vm-image.sh` 与 `runtime/vm/init`，因此变体补丁无需前移。
-- **CI 补 Rust 工具链**（`.github/workflows/vm-image.yml`）：内核由 `runtime/xkernel/build.sh` 从源码构建，需要 `rustup` / `rust-objcopy`，而 Ubuntu 24.04 runner 只带交叉编译器，上一轮变体只能在本机 WSL 里出镜像。新增步骤装 rustup（`llvm-tools-preview`）与 `cargo-binutils`，并把 `$HOME/.cargo/bin` 写进 `$GITHUB_PATH`；之后 `vm-image.yml` 在 `variant/xkernel` 上一次跑通（run `50249101488`，9 个步骤全 success，约 7 分钟）。
-- **镜像与内核同一提交**：`runtime/locks/xkernel.json` 仍钉 `4ae603fba9bf`，产物 `kernel.bin` 9,448,465 B、SHA-256 `613a9687…`，与 manifest 的 `kernel.sha256` 一致；rootfs 1,152,454,656 B、SHA-256 `1184f831…`，`runtimeVersion` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm53865d188205`。defconfig 与补丁的 sha256 本地复算与 lock 均匹配。
-- **guest 形态不变**：guest 内存 2048 MiB（主线 3072 MiB，X-Kernel DMA streaming pool 需 4 GiB 以下页）、workspace tmpfs 1536m、控制台 `ttyS0`、根盘 raw image `vda`、`GUEST_KERNEL_DEVICE=/data/local/tmp/kernel.bin`。
-
-#### 验证情况
-
-主机（Windows，Flutter 3.50.3）：`l10n_merge.py` 重新生成 110 parts / 11401 keys 后 `flutter analyze` 0 error / 0 warning（1868 条 info 全是 Flutter 3.50 对 `material.dart` 的弃用提示，CI 钉的 3.47.7 不报）；`tooling/check_docs_hygiene.py` 与 `tooling/check_runtime_bundle.py arm64` 通过；`runtime/out-vm` 换成 CI 产物后 `vm-config.json` 为 `memory_mib: 2048`、`disks[0].image`，`vm-manifest.json` 的 kernel 段指向 `openkylin/x-kernel` `4ae603f`。
-
-真机（长城 pd2508 / Android 16 / SDK 36，arm64-v8a，userdebug，`adb` over `10.42.37.36:5555`，桌面窗口模式）：
-
-- **装**：`adb install -r -t` 直接覆盖成功（签名与本机 debug key 一致，SHA-256 `c10ed7de…`），`dumpsys package` 读到 `versionName=2.1.0-avf.1-xkernel`、`versionCode=12181705`，两条 VM 权限 `granted=true`。
-- **首启落在 PRoot**：APK 里同时带了两条线的资产，`avfOnly` 为 false，首启默认 `launch method: tawcroot`；在引导页「运行方式」选「虚拟机（AVF）」后才切到变体镜像。
-- **镜像就是 CI 那一份**：`installing AVF image r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm53865d188205` → `AVF image ready in 2s`，与 `runtime/out-vm/vm-manifest.json` 的 `runtimeVersion` 完全一致；随后 `CID 2049`、`AVF dsh web ready at http://127.0.0.1:3080`、`startup: prepare 9 ms, dsh 12233 ms`。
-- **guest 确实是 X-Kernel**：`vm-console.log` 里 `git_commit = 4ae603fba9bf…`（= lock 钉的提交）、`arch = aarch64`、`target = aarch64-unknown-none-softfloat`、`smp = 2`、bootargs `panic=-1 console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2 hostname=dsh-go coherent_pool=4096`、`[vm-init] boot: Linux 10.0.0 root ro, tmpfs /dev /tmp /root/.dsh /root/workspace`，4 条 vsock 桥（`3080`/`3082`/`3083`/`3081`）与 `vm-ctl: tcp:13081` 全在。启动早期那一行 `[KErrorKind::ConnectionRefused] connection refused` 是 `vm-ctl` 首次探测时 node 还没起来，紧接着的 `vm-ctl: tcp:13081` 成功，不影响启动。
-- **终端实测**：guest 内 `df -h /root/workspace` = `tmpfs 1.5G 0 1.5G 0%`（1536m 生效）、`uname -a` = `Linux kylin-x 10.0.0 #0 SMP PREEMPT … aarch64 GNU/Linux`、`nproc` = 2；引擎页显示 DSH `v0.3.0-rc.2` / Node `v24.22.3`。
-- **停止 / 再启动**：引擎页「停止」弹确认框（「进行中的对话会中断，随时可以再启动。」），确认后 `crosvm_dsh-go` 两个进程与 VM 全部退出（`vm list` 空、`ps` 里只剩 App 本体），界面切「已停止」；再点「启动」起 `CID 2051`，`startup: prepare 5 ms, dsh 16064 ms`。
-- **强杀冷启动**：`am start -W` COLD `TotalTime 396 ms`，`launch: first frame 353 ms, ready 381 ms, handed over 789 ms`，自动拉起 `CID 2050` 并 `AVF dsh web ready`；`logcat` 无 `FATAL EXCEPTION`、无 `UnsatisfiedLinkError`。
-- **蜂巢单 Agent 房间**：目标 `ls /root/workspace`、「各想各的」模式、权限「每次询问」，三次「允许」逐条放行（`ls -la /root/workspace` → `pwd; ls -A …; df -h …` → `pwd; ls -A | wc -l; mount | tail -1; start …`），看板从 `0/1` 走到 `1 件做完 1 件`；收尾那句是硬编码英文 `it stopped without finishing`，正是 [#81](https://github.com/nudtpc632/DshGo-avf/issues/81) 记的问题，本版未修。设备上只装了 DSH，因此多 Agent 协同与跨设备蜂群仍未跑。
-
-### English
-
-Merged 2.1.0 into `variant/xkernel` so the X-Kernel compatibility line matches the mainline version. Features are **identical to 2.1.0-avf.1** (Agent Hive / swarm multi-agent collaboration, per-seat permissions with centralized approvals, cross-device swarm relay, multi-agent model channels with the loopback gateway; likewise no Windows desktop app, no Japanese/Russian/Spanish/Korean, no native plugin slots); this entry records the variant-side kernel packaging, build chain and verification only.
-
-- **Merge**: `main` (`b7cd893d5`) into `variant/xkernel`, with 152 commits ahead on main and 3 on the variant since the split at `708c6e10d`. The only conflict was `THIRD_PARTY_NOTICES.md` (kept mainline's DSH `0.3.0-rc.2` entry and appended the X-Kernel one). The variant diff is still 11 files, +516/−71: `AvfImage.kt` uses `hasBundledKernel()` and verifies `kernel.bin` alongside the rootfs, `runtime/vm/init` mounts idempotently, and `build.gradle.kts` adds `bin` to `noCompress` while dropping a redundant `bcprov` dependency that `resolutionStrategy.force` already covers. Mainline touched neither `AvfImage.kt`, `AvfVm.kt`, `runtime/build-vm-image.sh` nor `runtime/vm/init` since the split, so no variant patch needed forwarding.
-- **Rust toolchain in CI** (`.github/workflows/vm-image.yml`): `runtime/xkernel/build.sh` builds the kernel from source and needs `rustup` / `rust-objcopy`, but the Ubuntu 24.04 runner only ships the cross compiler, which is why the previous variant image came out of a local WSL build. The new step installs rustup (`llvm-tools-preview`) plus `cargo-binutils` and appends `$HOME/.cargo/bin` to `$GITHUB_PATH`; `vm-image.yml` then ran clean on `variant/xkernel` (run `50249101488`, all 9 steps success, about 7 minutes).
-- **Image and kernel from one commit**: `runtime/locks/xkernel.json` still pins `4ae603fba9bf`; `kernel.bin` is 9,448,465 B with SHA-256 `613a9687…`, matching `kernel.sha256` in the manifest, and the rootfs is 1,152,454,656 B with SHA-256 `1184f831…`, `runtimeVersion` `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm53865d188205`. The defconfig and patch sha256 values recomputed locally match the lock.
-- **Guest shape unchanged**: 2048 MiB guest memory (mainline 3072 MiB; X-Kernel's DMA streaming pool needs pages below 4 GiB), 1536m workspace tmpfs, `ttyS0` console, raw image `vda` root disk, `GUEST_KERNEL_DEVICE=/data/local/tmp/kernel.bin`.
-
-#### Testing
-
-Host (Windows, Flutter 3.50.3): after `l10n_merge.py` regenerated 110 parts / 11401 keys, `flutter analyze` reports 0 errors / 0 warnings (all 1868 info entries are Flutter 3.50's `material.dart` deprecation notice, which CI's pinned 3.47.7 does not emit); `tooling/check_docs_hygiene.py` and `tooling/check_runtime_bundle.py arm64` pass; with the CI artifact installed into `runtime/out-vm`, `vm-config.json` reads `memory_mib: 2048` with `disks[0].image`, and the manifest's kernel section points at `openkylin/x-kernel` `4ae603f`.
-
-Device test (GreatWall pd2508, Android 16 / SDK 36, arm64-v8a, userdebug, `adb` over `10.42.37.36:5555`, running as a desktop window):
-
-- **Install**: `adb install -r -t` overwrites in place (the signature matches this machine's debug key, SHA-256 `c10ed7de…`), and `dumpsys package` reports `versionName=2.1.0-avf.1-xkernel`, `versionCode=12181705`, with both VM permissions `granted=true`.
-- **First launch lands on PRoot**: the APK carries the assets of both lines, so `avfOnly` is false and the first start still logs `launch method: tawcroot`; picking "虚拟机（AVF）" as the runtime on the onboarding page switches to the variant image.
-- **The image is the CI one**: `installing AVF image r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm53865d188205` → `AVF image ready in 2s`, byte-for-byte the `runtimeVersion` in `runtime/out-vm/vm-manifest.json`; then `CID 2049`, `AVF dsh web ready at http://127.0.0.1:3080`, `startup: prepare 9 ms, dsh 12233 ms`.
-- **The guest really is X-Kernel**: `vm-console.log` shows `git_commit = 4ae603fba9bf…` (the commit the lock pins), `arch = aarch64`, `target = aarch64-unknown-none-softfloat`, `smp = 2`, bootargs `panic=-1 console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2 hostname=dsh-go coherent_pool=4096`, `[vm-init] boot: Linux 10.0.0 root ro, tmpfs /dev /tmp /root/.dsh /root/workspace`, and all four vsock bridges (`3080`/`3082`/`3083`/`3081`) plus `vm-ctl: tcp:13081`. The early `[KErrorKind::ConnectionRefused] connection refused` line is `vm-ctl`'s first probe before node is up; the `vm-ctl: tcp:13081` that follows succeeds, so it does not affect startup.
-- **Terminal checks**: inside the guest, `df -h /root/workspace` gives `tmpfs 1.5G 0 1.5G 0%` (the 1536m mount is in effect), `uname -a` gives `Linux kylin-x 10.0.0 #0 SMP PREEMPT … aarch64 GNU/Linux`, and `nproc` gives 2; the engine sheet shows DSH `v0.3.0-rc.2` / Node `v24.22.3`.
-- **Stop and restart**: Stop in the engine sheet raises the same confirmation ("进行中的对话会中断，随时可以再启动。"); after confirming, both `crosvm_dsh-go` processes and the VM are gone (`vm list` empty, only the app process left in `ps`) and the sheet reads "已停止"; starting again brings up `CID 2051` with `startup: prepare 5 ms, dsh 16064 ms`.
-- **Force-stop cold start**: `am start -W` reports COLD with `TotalTime 396 ms`, `launch: first frame 353 ms, ready 381 ms, handed over 789 ms`, and the engine comes up on `CID 2050` with `AVF dsh web ready`; `logcat` holds no `FATAL EXCEPTION` and no `UnsatisfiedLinkError`.
-- **Hive single-agent room**: goal `ls /root/workspace`, mode "each thinks alone", permission "ask every time"; three taps on "允许" released the commands one by one (`ls -la /root/workspace` → `pwd; ls -A …; df -h …` → `pwd; ls -A | wc -l; mount | tail -1; start …`) and the board went from `0/1` to `1 件做完 1 件`; the closing line is the hard-coded English `it stopped without finishing`, which is exactly [#81](https://github.com/nudtpc632/DshGo-avf/issues/81) and is not fixed in this version. Only DSH is installed on the device, so multi-agent collaboration and the cross-device swarm still did not run.
 
 ## 2.1.0-avf.1 · 2026-12-18
 
@@ -1929,4 +2043,4 @@ For the detailed history of the 0.9.x releases, see the [changelog](https://gith
 - When the system's battery saver holds DSH back in the background, the app tells you and opens the right setting, on vivo, Xiaomi, Huawei, Honor and OPPO.
 - Resetting the engine keeps your interface settings and skills, and can keep installed plugins and settings too.
 - Plugin web interfaces open right inside the app.
-- The local web interface only answers to the app itself.
+- The local web interface only answers to the app itself.
