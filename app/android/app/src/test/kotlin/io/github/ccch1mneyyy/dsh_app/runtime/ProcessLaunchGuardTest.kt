@@ -130,11 +130,11 @@ class ProcessLaunchGuardTest {
     )
     private val localHelper = "app/lib/remote/ssh/remote_shell.dart"
     // Desktop-only Dart launchers (never invoked on Android, so outside API 26 fd-closing scope).
+    // The macOS DMG installer is not part of this fork: desktop ends stay upstream-only.
     private val allowedDesktopDart = setOf(
         "app/lib/desktop/local_computer.dart",
         "app/lib/desktop/native/files_channel.dart",
         "app/lib/desktop/window.dart",
-        "app/lib/update/macos_installer.dart",
     )
 
     private fun nativeCalls(source: String, language: String): List<Token> {
