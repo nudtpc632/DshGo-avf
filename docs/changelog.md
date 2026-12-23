@@ -46,10 +46,10 @@
 
 #### 构建产物
 
-`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.2-avf.1 -- --android-skip-build-dependency-validation`，613 s 完成：
+`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.2-avf.1 -- --android-skip-build-dependency-validation`，`assembleArm64Release` 643.8 s 完成：
 
-- `app-arm64-release.apk` 1,438,709,608 B，SHA-256 `da88eebdd9411a779bae1201f11898ce23887e205ca30a6cc63a2e5528f9e3e2`；
-- `versionName=2.3.2-avf.1`，`versionCode=12231054`（由构建分钟推导），`minSdk=26`，`targetSdk=28`，仅 arm64-v8a；
+- `app-arm64-release.apk` 1,438,709,536 B，SHA-256 `ce8abef853441e96af250669292648e1cf2d9c413bb1464c492a2e95ebb5dcff`；
+- `versionName=2.3.2-avf.1`，`versionCode=12231144`（由构建分钟推导），`minSdk=26`，`targetSdk=28`，仅 arm64-v8a；
 - 本机没有 `app/android/key.properties`，APK 为 debug 签名。
 
 `--android-skip-build-dependency-validation` 是因为本机 AGP 9.1.0 低于 Flutter 3.50.3 要求的 9.1.1，只跳过版本校验，不影响产物。
@@ -58,8 +58,8 @@
 
 `pd2508` / GreatWall_Computer / Android 16（SDK 36）/ userdebug，adb over TCP `10.42.37.36:5555`。
 
-- `adb install -r -t` 成功；`dumpsys package` 回读 `versionName=2.3.2-avf.1`、`versionCode=12231054`、`minSdk=26`、`targetSdk=28`。
-- 冷启动 `am start -W`：`TotalTime 1006 ms`、`WaitTime 1008 ms`；`DshLaunch` 记 `first frame 906 ms, ready 973 ms, handed over 1632 ms, gone 8192 ms`。
+- `adb install -r -t` 成功；`dumpsys package` 回读 `versionName=2.3.2-avf.1`、`versionCode=12231144`、`minSdk=26`、`targetSdk=28`。
+- 冷启动 `am start -W` 报 `WaitTime 10034`（`LaunchState: UNKNOWN`，含过渡动画，不作为耗时结论）；`DshLaunch` 记 `first frame 433 ms, ready 470 ms, handed over 701 ms, gone 6091 ms`。
 - 引擎随包起来：`virtmgr` 用 `crosvm` 起非受保护 VM（`cid: 2048`、`--mem 3072`、`maxcpus=2`），内核取设备 virt APEX 的 `microdroid_kernel`，六个共享目录 `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` 以 9p 挂载；`virtmgr` 对 `runtime-avf/rootfs.ext4` 打印 `unknown partition` 警告，属既有正常路径。
 - guest `image.version` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38`，`rootfs.ext4` 1,153,122,304 B，`vm-config.json` 为 `memory_mib: 3072`；`vm-console.log` 记到 `[vm-init] starting dsh web on 127.0.0.1:3080` 与四条 vsock 转发建立。
 - 界面显示「本机 · 运行中」，引擎可用。Skydive 与蜂巢（Agent Hive）本轮**未在真机复测**：上游 2.3.1 只动 Skydive 后台屏的 Shell 读设置路径，真机停在空闲桌面态，Shizuku / 无线 ADB 配对分支没被触发，故本条只主张「已装可跑」。
@@ -84,10 +84,10 @@ The bundled AVF guest image is the CI artifact from 2.3.0-avf.1 (`vm-image.yml` 
 
 #### Build
 
-`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.2-avf.1 -- --android-skip-build-dependency-validation`, finished in 613 s:
+`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.2-avf.1 -- --android-skip-build-dependency-validation`, `assembleArm64Release` finished in 643.8 s:
 
-- `app-arm64-release.apk` is 1,438,709,608 B, SHA-256 `da88eebdd9411a779bae1201f11898ce23887e205ca30a6cc63a2e5528f9e3e2`;
-- `versionName=2.3.2-avf.1`, `versionCode=12231054` (derived from the build minute), `minSdk=26`, `targetSdk=28`, arm64-v8a only;
+- `app-arm64-release.apk` is 1,438,709,536 B, SHA-256 `ce8abef853441e96af250669292648e1cf2d9c413bb1464c492a2e95ebb5dcff`;
+- `versionName=2.3.2-avf.1`, `versionCode=12231144` (derived from the build minute), `minSdk=26`, `targetSdk=28`, arm64-v8a only;
 - there is no `app/android/key.properties` here, so the APK is debug-signed.
 
 `--android-skip-build-dependency-validation` is needed because the local AGP is 9.1.0 while Flutter 3.50.3 wants 9.1.1; it only skips the version check and does not change the artifact.
@@ -96,8 +96,8 @@ The bundled AVF guest image is the CI artifact from 2.3.0-avf.1 (`vm-image.yml` 
 
 `pd2508` / GreatWall_Computer / Android 16 (SDK 36) / userdebug, adb over TCP `10.42.37.36:5555`.
 
-- `adb install -r -t` succeeded; `dumpsys package` reads back `versionName=2.3.2-avf.1`, `versionCode=12231054`, `minSdk=26`, `targetSdk=28`.
-- Cold start via `am start -W`: `TotalTime 1006 ms`, `WaitTime 1008 ms`; `DshLaunch` logged `first frame 906 ms, ready 973 ms, handed over 1632 ms, gone 8192 ms`.
+- `adb install -r -t` succeeded; `dumpsys package` reads back `versionName=2.3.2-avf.1`, `versionCode=12231144`, `minSdk=26`, `targetSdk=28`.
+- Cold start via `am start -W` reported `WaitTime 10034` (`LaunchState: UNKNOWN`, includes the transition animation, so not a timing claim); `DshLaunch` logged `first frame 433 ms, ready 470 ms, handed over 701 ms, gone 6091 ms`.
 - The engine starts with the app: `virtmgr` launches a non-protected `crosvm` VM (`cid: 2048`, `--mem 3072`, `maxcpus=2`) against the device virt APEX `microdroid_kernel`, with the six shared directories `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` mounted over 9p; `virtmgr` prints an `unknown partition` warning for `runtime-avf/rootfs.ext4`, which is the existing normal path.
 - The guest `image.version` is `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38` with a 1,153,122,304 B `rootfs.ext4` and `memory_mib: 3072` in `vm-config.json`; `vm-console.log` shows `[vm-init] starting dsh web on 127.0.0.1:3080` and four vsock forwards coming up.
 - The UI shows "本机 · 运行中", so the engine is usable. Skydive and the agent hive were **not re-tested** on device this round: upstream 2.3.1 only touches Skydive's background-screen shell settings path, and the device sat on an idle desktop so the Shizuku / wireless ADB pairing branch never ran. This entry only claims install-and-run.
