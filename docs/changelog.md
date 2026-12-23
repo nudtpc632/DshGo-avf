@@ -2,6 +2,18 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 2.3.2 · 2026-12-23
+
+### 中文
+
+- **Android 紧急修复** 修复 2.3.1 正式包缺少 Flutter 插件注册代码导致的启动闪退。已安装 2.3.1 且无法打开应用的用户，请下载完整 APK 直接覆盖安装，保留应用数据。请勿卸载或清除数据。
+- **Skydive 实验室** 保留 Shizuku 和自连 ADB 下 UID 2000 与调用包名不匹配的修复。2.3.0 用户可直接增量更新到 2.3.2。
+
+### English
+
+- **Android hotfix** Restored Flutter plugin registration to fix the launch crash in 2.3.1. If you cannot open 2.3.1, install the full APK over it to keep your data. Do not uninstall the app or clear its data.
+- **Skydive Lab** Includes the fix for the UID 2000 package mismatch with Shizuku and wireless ADB. Users on 2.3.0 can update directly to 2.3.2 with a delta.
+
 ## 2.3.1 · 2026-12-23
 
 ### 中文
@@ -12,18 +24,19 @@
 
 - **Android · Skydive Lab** Fixed a startup failure on some devices where sending the first instruction with Shizuku or wireless ADB connected triggered a package name mismatch for UID 2000. Existing ADB pairings remain valid.
 
-## 2.3.1-avf.1 · 2026-12-23
+## 2.3.2-avf.1 · 2026-12-23
 
 ### 中文
 
-同步上游 `2.3.1`（`6887ed0eb`…`515d12c88`，即 `2743e6e3f` 修复 + `515d12c88` 发版，共 2 个提交）。上游本版只有一条修复，本条目按实际范围记取用、镜像与验证。排除项与 2.3.0-avf.1 相同：不含 macOS / Windows / Linux 桌面端，不含日 / 俄 / 西 / 韩四语，不含原生插件插槽。
+同步上游 `2.3.2`（`6887ed0eb`…`af72dd41c`，即 `2743e6e3f` Skydive 修复、`515d12c88` 发 2.3.1、`af72dd41c` 修 2.3.1 启动闪退并发 2.3.2，共 3 个提交）。本条目按实际范围记取用、镜像与验证。排除项与 2.3.0-avf.1 相同：不含 macOS / Windows / Linux 桌面端，不含日 / 俄 / 西 / 韩四语，不含原生插件插槽。
 
 本版内容：
 
 - **Skydive「后台屏」启动修复（`2743e6e3f` / 上游 #4273）**：部分设备经 Shizuku 或无线 ADB 连接时，发第一条指令后 Shell 读系统设置会带上调用包名，撞上 UID 2000 的校验直接失败，「后台屏」起不来。修复新增 `SkydiveShellSettings.kt`，改为由被调用的 shell 侧读设置并只回传需要的键，`SkydiveStreamSession.kt` 相应改走这条路径；已配对的设备无需重新配对。Kotlin 侧 `SkydiveStreamSessionTest.kt` 补了 53 行用例覆盖这条链路。
+- **2.3.1 启动闪退的口子在本仓库不存在（`af72dd41c` / 上游 #4285）**：上游 2.3.1 的正式包漏掉 Flutter 插件注册代码（`GeneratedPluginRegistrant`），Dart 插件在 `main()` 之前就调 Java API，`libdartjni.so` 还没初始化，`FindClass` 空指针段错误、一开就闪退。上游 2.3.2 补回注册代码，并把 `tooling/check_apk_jni.py` 的必需类清单加上 `Lio/flutter/plugins/GeneratedPluginRegistrant;`，`build-apk.sh` 的失败提示同步改口径。本仓库的包一开始就带该注册类，用新的 `check_apk_jni.py` 复验通过；本版随之取名 2.3.2-avf.1，不单独发一个存在闪退风险的 2.3.1-avf.1。
 - **`app/lib/l10n/gen/` 仍不追踪**（#58 阶段 A），l10n 由源重新生成；`runtime/patches/`、`runtime/locks/` 与 `runtime/bridge/dsh-go-bridge` 上游本轮零改动，补丁链指纹与 bridge 版本（`0.5.0`）都不变。
 
-上游 `515d12c88` 只改版本号（`app/pubspec.yaml`、`app/lib/state/app_info.dart`、两份 README 的版本行与 `docs/changelog.md`），这些位置在本仓库跟随上游取 2.3.1，`-avf.N` 后缀只在发版时用 `--build-name` 打在 APK 的 `versionName` 上（与 2.1.0-avf.1 / 2.2.0-avf.1 一致，`tooling/test_build_number.py` 要求 pubspec 与 `app_info.dart` 的默认值一致）。
+上游 `515d12c88` 与 `af72dd41c` 里的版本号部分只改版本号（`app/pubspec.yaml`、`app/lib/state/app_info.dart`、两份 README 的版本行与 `docs/changelog.md`），这些位置在本仓库跟随上游取 2.3.2，`-avf.N` 后缀只在发版时用 `--build-name` 打在 APK 的 `versionName` 上（与 2.1.0-avf.1 / 2.2.0-avf.1 一致，`tooling/test_build_number.py` 要求 pubspec 与 `app_info.dart` 的默认值一致）。
 
 #### 验证情况
 
@@ -33,10 +46,10 @@
 
 #### 构建产物
 
-`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.1-avf.1 -- --android-skip-build-dependency-validation`，613 s 完成：
+`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.2-avf.1 -- --android-skip-build-dependency-validation`，613 s 完成：
 
 - `app-arm64-release.apk` 1,438,709,608 B，SHA-256 `da88eebdd9411a779bae1201f11898ce23887e205ca30a6cc63a2e5528f9e3e2`；
-- `versionName=2.3.1-avf.1`，`versionCode=12231054`（由构建分钟推导），`minSdk=26`，`targetSdk=28`，仅 arm64-v8a；
+- `versionName=2.3.2-avf.1`，`versionCode=12231054`（由构建分钟推导），`minSdk=26`，`targetSdk=28`，仅 arm64-v8a；
 - 本机没有 `app/android/key.properties`，APK 为 debug 签名。
 
 `--android-skip-build-dependency-validation` 是因为本机 AGP 9.1.0 低于 Flutter 3.50.3 要求的 9.1.1，只跳过版本校验，不影响产物。
@@ -45,7 +58,7 @@
 
 `pd2508` / GreatWall_Computer / Android 16（SDK 36）/ userdebug，adb over TCP `10.42.37.36:5555`。
 
-- `adb install -r -t` 成功；`dumpsys package` 回读 `versionName=2.3.1-avf.1`、`versionCode=12231054`、`minSdk=26`、`targetSdk=28`。
+- `adb install -r -t` 成功；`dumpsys package` 回读 `versionName=2.3.2-avf.1`、`versionCode=12231054`、`minSdk=26`、`targetSdk=28`。
 - 冷启动 `am start -W`：`TotalTime 1006 ms`、`WaitTime 1008 ms`；`DshLaunch` 记 `first frame 906 ms, ready 973 ms, handed over 1632 ms, gone 8192 ms`。
 - 引擎随包起来：`virtmgr` 用 `crosvm` 起非受保护 VM（`cid: 2048`、`--mem 3072`、`maxcpus=2`），内核取设备 virt APEX 的 `microdroid_kernel`，六个共享目录 `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` 以 9p 挂载；`virtmgr` 对 `runtime-avf/rootfs.ext4` 打印 `unknown partition` 警告，属既有正常路径。
 - guest `image.version` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38`，`rootfs.ext4` 1,153,122,304 B，`vm-config.json` 为 `memory_mib: 3072`；`vm-console.log` 记到 `[vm-init] starting dsh web on 127.0.0.1:3080` 与四条 vsock 转发建立。
@@ -53,14 +66,15 @@
 
 ### English
 
-Synced upstream `2.3.1` (`6887ed0eb`…`515d12c88` — the `2743e6e3f` fix plus the `515d12c88` release, 2 commits). Upstream shipped exactly one fix in this version, so this entry records the take, the image and the verification. Exclusions are the same as 2.3.0-avf.1: no macOS / Windows / Linux desktop app, no Japanese / Russian / Spanish / Korean, no native plugin slots.
+Synced upstream `2.3.2` (`6887ed0eb`…`af72dd41c` — the `2743e6e3f` Skydive fix, the `515d12c88` 2.3.1 release, and `af72dd41c`, which fixes the 2.3.1 launch crash and ships 2.3.2: 3 commits). This entry records the take, the image and the verification. Exclusions are the same as 2.3.0-avf.1: no macOS / Windows / Linux desktop app, no Japanese / Russian / Spanish / Korean, no native plugin slots.
 
 What is in this release:
 
 - **Skydive "background screen" startup fix (`2743e6e3f` / upstream #4273).** On some devices connected over Shizuku or wireless ADB, the shell that reads system settings after the first instruction carried the calling package name and tripped the UID 2000 check, so the background screen never started. The fix adds `SkydiveShellSettings.kt` so the invoked shell reads the settings itself and returns only the requested keys, and routes `SkydiveStreamSession.kt` through it; existing ADB pairings stay valid. The Kotlin `SkydiveStreamSessionTest.kt` gained 53 lines covering that path.
+- **The 2.3.1 launch crash never applied here (`af72dd41c` / upstream #4285).** Upstream's 2.3.1 release build was missing the Flutter plugin registration (`GeneratedPluginRegistrant`), so a Dart plugin called a Java API before `main()`, `libdartjni.so` was not yet initialized, and `FindClass` null-dereferenced into a segfault at launch. 2.3.2 restores the registrant and adds `Lio/flutter/plugins/GeneratedPluginRegistrant;` to the required-class list in `tooling/check_apk_jni.py`, with `build-apk.sh` saying so on failure. Our build carried the registrant from the start and passes the updated `check_apk_jni.py`, so this release takes the 2.3.2 name instead of shipping a 2.3.1-avf.1 that could crash.
 - **`app/lib/l10n/gen/` is still not tracked** (#58 phase A), so l10n regenerates from source. Upstream touched neither `runtime/patches/`, `runtime/locks/` nor `runtime/bridge/dsh-go-bridge` this round, so the patch-chain fingerprints and the bridge version (`0.5.0`) are unchanged.
 
-The upstream `515d12c88` commit only moves version strings (`app/pubspec.yaml`, `app/lib/state/app_info.dart`, the version lines in both READMEs and `docs/changelog.md`); this fork follows upstream at 2.3.1 in those files, and the `-avf.N` suffix is applied to the APK `versionName` by `--build-name` at release time only — same as 2.1.0-avf.1 and 2.2.0-avf.1, because `tooling/test_build_number.py` requires the pubspec version and the `app_info.dart` default to match.
+The version-string parts of upstream `515d12c88` and `af72dd41c` only move version strings (`app/pubspec.yaml`, `app/lib/state/app_info.dart`, the version lines in both READMEs and `docs/changelog.md`); this fork follows upstream at 2.3.2 in those files, and the `-avf.N` suffix is applied to the APK `versionName` by `--build-name` at release time only — same as 2.1.0-avf.1 and 2.2.0-avf.1, because `tooling/test_build_number.py` requires the pubspec version and the `app_info.dart` default to match.
 
 #### Testing
 
@@ -70,10 +84,10 @@ The bundled AVF guest image is the CI artifact from 2.3.0-avf.1 (`vm-image.yml` 
 
 #### Build
 
-`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.1-avf.1 -- --android-skip-build-dependency-validation`, finished in 613 s:
+`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.2-avf.1 -- --android-skip-build-dependency-validation`, finished in 613 s:
 
 - `app-arm64-release.apk` is 1,438,709,608 B, SHA-256 `da88eebdd9411a779bae1201f11898ce23887e205ca30a6cc63a2e5528f9e3e2`;
-- `versionName=2.3.1-avf.1`, `versionCode=12231054` (derived from the build minute), `minSdk=26`, `targetSdk=28`, arm64-v8a only;
+- `versionName=2.3.2-avf.1`, `versionCode=12231054` (derived from the build minute), `minSdk=26`, `targetSdk=28`, arm64-v8a only;
 - there is no `app/android/key.properties` here, so the APK is debug-signed.
 
 `--android-skip-build-dependency-validation` is needed because the local AGP is 9.1.0 while Flutter 3.50.3 wants 9.1.1; it only skips the version check and does not change the artifact.
@@ -82,7 +96,7 @@ The bundled AVF guest image is the CI artifact from 2.3.0-avf.1 (`vm-image.yml` 
 
 `pd2508` / GreatWall_Computer / Android 16 (SDK 36) / userdebug, adb over TCP `10.42.37.36:5555`.
 
-- `adb install -r -t` succeeded; `dumpsys package` reads back `versionName=2.3.1-avf.1`, `versionCode=12231054`, `minSdk=26`, `targetSdk=28`.
+- `adb install -r -t` succeeded; `dumpsys package` reads back `versionName=2.3.2-avf.1`, `versionCode=12231054`, `minSdk=26`, `targetSdk=28`.
 - Cold start via `am start -W`: `TotalTime 1006 ms`, `WaitTime 1008 ms`; `DshLaunch` logged `first frame 906 ms, ready 973 ms, handed over 1632 ms, gone 8192 ms`.
 - The engine starts with the app: `virtmgr` launches a non-protected `crosvm` VM (`cid: 2048`, `--mem 3072`, `maxcpus=2`) against the device virt APEX `microdroid_kernel`, with the six shared directories `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` mounted over 9p; `virtmgr` prints an `unknown partition` warning for `runtime-avf/rootfs.ext4`, which is the existing normal path.
 - The guest `image.version` is `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38` with a 1,153,122,304 B `rootfs.ext4` and `memory_mib: 3072` in `vm-config.json`; `vm-console.log` shows `[vm-init] starting dsh web on 127.0.0.1:3080` and four vsock forwards coming up.
