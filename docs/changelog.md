@@ -12,6 +12,82 @@
 
 - **Android · Skydive Lab** Fixed a startup failure on some devices where sending the first instruction with Shizuku or wireless ADB connected triggered a package name mismatch for UID 2000. Existing ADB pairings remain valid.
 
+## 2.3.1-avf.1 · 2026-12-23
+
+### 中文
+
+同步上游 `2.3.1`（`6887ed0eb`…`515d12c88`，即 `2743e6e3f` 修复 + `515d12c88` 发版，共 2 个提交）。上游本版只有一条修复，本条目按实际范围记取用、镜像与验证。排除项与 2.3.0-avf.1 相同：不含 macOS / Windows / Linux 桌面端，不含日 / 俄 / 西 / 韩四语，不含原生插件插槽。
+
+本版内容：
+
+- **Skydive「后台屏」启动修复（`2743e6e3f` / 上游 #4273）**：部分设备经 Shizuku 或无线 ADB 连接时，发第一条指令后 Shell 读系统设置会带上调用包名，撞上 UID 2000 的校验直接失败，「后台屏」起不来。修复新增 `SkydiveShellSettings.kt`，改为由被调用的 shell 侧读设置并只回传需要的键，`SkydiveStreamSession.kt` 相应改走这条路径；已配对的设备无需重新配对。Kotlin 侧 `SkydiveStreamSessionTest.kt` 补了 53 行用例覆盖这条链路。
+- **`app/lib/l10n/gen/` 仍不追踪**（#58 阶段 A），l10n 由源重新生成；`runtime/patches/`、`runtime/locks/` 与 `runtime/bridge/dsh-go-bridge` 上游本轮零改动，补丁链指纹与 bridge 版本（`0.5.0`）都不变。
+
+上游 `515d12c88` 只改版本号（`app/pubspec.yaml`、`app/lib/state/app_info.dart`、两份 README 的版本行与 `docs/changelog.md`），这些位置在本仓库跟随上游取 2.3.1，`-avf.N` 后缀只在发版时用 `--build-name` 打在 APK 的 `versionName` 上（与 2.1.0-avf.1 / 2.2.0-avf.1 一致，`tooling/test_build_number.py` 要求 pubspec 与 `app_info.dart` 的默认值一致）。
+
+#### 验证情况
+
+生成物与文档门禁：#58 阶段的 `l10n_merge.py --check`（114 parts / 11981 keys）、`guide_sync.py --check`、`make_replay_viewer.py --check`、`sdk/plugin-kit/scripts/sync-skill.mjs --check`、`tooling/check_docs_hygiene.py` 全通；`flutter analyze` 0 error / 0 warning（1986 条 `deprecated_member_use` info 仍为既有基线）。`tooling/check_runtime_bundle.py arm64` 通过（schema 1，5 个文件）。
+
+随包 AVF guest 镜像沿用 2.3.0-avf.1 那份 CI 产物（`vm-image.yml` run `51223610042`）：`runtimeVersion` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38`，`rootfs-vm-arm64-v8a.ext4` 1,153,122,304 B、SHA-256 `b4c249a5…`、与 manifest 一致，`vm-config.json` 为 `memory_mib: 3072`、`maxcpus=2`。上游 2.3.1 没有动 `runtime/`，因此不重跑镜像流水线。
+
+#### 构建产物
+
+`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.1-avf.1 -- --android-skip-build-dependency-validation`，613 s 完成：
+
+- `app-arm64-release.apk` 1,438,709,608 B，SHA-256 `da88eebdd9411a779bae1201f11898ce23887e205ca30a6cc63a2e5528f9e3e2`；
+- `versionName=2.3.1-avf.1`，`versionCode=12231054`（由构建分钟推导），`minSdk=26`，`targetSdk=28`，仅 arm64-v8a；
+- 本机没有 `app/android/key.properties`，APK 为 debug 签名。
+
+`--android-skip-build-dependency-validation` 是因为本机 AGP 9.1.0 低于 Flutter 3.50.3 要求的 9.1.1，只跳过版本校验，不影响产物。
+
+#### 真机
+
+`pd2508` / GreatWall_Computer / Android 16（SDK 36）/ userdebug，adb over TCP `10.42.37.36:5555`。
+
+- `adb install -r -t` 成功；`dumpsys package` 回读 `versionName=2.3.1-avf.1`、`versionCode=12231054`、`minSdk=26`、`targetSdk=28`。
+- 冷启动 `am start -W`：`TotalTime 1006 ms`、`WaitTime 1008 ms`；`DshLaunch` 记 `first frame 906 ms, ready 973 ms, handed over 1632 ms, gone 8192 ms`。
+- 引擎随包起来：`virtmgr` 用 `crosvm` 起非受保护 VM（`cid: 2048`、`--mem 3072`、`maxcpus=2`），内核取设备 virt APEX 的 `microdroid_kernel`，六个共享目录 `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` 以 9p 挂载；`virtmgr` 对 `runtime-avf/rootfs.ext4` 打印 `unknown partition` 警告，属既有正常路径。
+- guest `image.version` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38`，`rootfs.ext4` 1,153,122,304 B，`vm-config.json` 为 `memory_mib: 3072`；`vm-console.log` 记到 `[vm-init] starting dsh web on 127.0.0.1:3080` 与四条 vsock 转发建立。
+- 界面显示「本机 · 运行中」，引擎可用。Skydive 与蜂巢（Agent Hive）本轮**未在真机复测**：上游 2.3.1 只动 Skydive 后台屏的 Shell 读设置路径，真机停在空闲桌面态，Shizuku / 无线 ADB 配对分支没被触发，故本条只主张「已装可跑」。
+
+### English
+
+Synced upstream `2.3.1` (`6887ed0eb`…`515d12c88` — the `2743e6e3f` fix plus the `515d12c88` release, 2 commits). Upstream shipped exactly one fix in this version, so this entry records the take, the image and the verification. Exclusions are the same as 2.3.0-avf.1: no macOS / Windows / Linux desktop app, no Japanese / Russian / Spanish / Korean, no native plugin slots.
+
+What is in this release:
+
+- **Skydive "background screen" startup fix (`2743e6e3f` / upstream #4273).** On some devices connected over Shizuku or wireless ADB, the shell that reads system settings after the first instruction carried the calling package name and tripped the UID 2000 check, so the background screen never started. The fix adds `SkydiveShellSettings.kt` so the invoked shell reads the settings itself and returns only the requested keys, and routes `SkydiveStreamSession.kt` through it; existing ADB pairings stay valid. The Kotlin `SkydiveStreamSessionTest.kt` gained 53 lines covering that path.
+- **`app/lib/l10n/gen/` is still not tracked** (#58 phase A), so l10n regenerates from source. Upstream touched neither `runtime/patches/`, `runtime/locks/` nor `runtime/bridge/dsh-go-bridge` this round, so the patch-chain fingerprints and the bridge version (`0.5.0`) are unchanged.
+
+The upstream `515d12c88` commit only moves version strings (`app/pubspec.yaml`, `app/lib/state/app_info.dart`, the version lines in both READMEs and `docs/changelog.md`); this fork follows upstream at 2.3.1 in those files, and the `-avf.N` suffix is applied to the APK `versionName` by `--build-name` at release time only — same as 2.1.0-avf.1 and 2.2.0-avf.1, because `tooling/test_build_number.py` requires the pubspec version and the `app_info.dart` default to match.
+
+#### Testing
+
+Generation and doc gates from #58 phase A: `l10n_merge.py --check` (114 parts / 11981 keys), `guide_sync.py --check`, `make_replay_viewer.py --check`, `sdk/plugin-kit/scripts/sync-skill.mjs --check` and `tooling/check_docs_hygiene.py` all pass; `flutter analyze` reports 0 errors / 0 warnings (the 1986 `deprecated_member_use` infos are still the existing baseline). `tooling/check_runtime_bundle.py arm64` passes (schema 1, 5 files).
+
+The bundled AVF guest image is the CI artifact from 2.3.0-avf.1 (`vm-image.yml` run `51223610042`): `runtimeVersion` is `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38`, `rootfs-vm-arm64-v8a.ext4` is 1,153,122,304 B with SHA-256 `b4c249a5…` matching the manifest, and `vm-config.json` says `memory_mib: 3072`, `maxcpus=2`. Upstream 2.3.1 did not touch `runtime/`, so the image pipeline was not re-run.
+
+#### Build
+
+`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.1-avf.1 -- --android-skip-build-dependency-validation`, finished in 613 s:
+
+- `app-arm64-release.apk` is 1,438,709,608 B, SHA-256 `da88eebdd9411a779bae1201f11898ce23887e205ca30a6cc63a2e5528f9e3e2`;
+- `versionName=2.3.1-avf.1`, `versionCode=12231054` (derived from the build minute), `minSdk=26`, `targetSdk=28`, arm64-v8a only;
+- there is no `app/android/key.properties` here, so the APK is debug-signed.
+
+`--android-skip-build-dependency-validation` is needed because the local AGP is 9.1.0 while Flutter 3.50.3 wants 9.1.1; it only skips the version check and does not change the artifact.
+
+#### Real device
+
+`pd2508` / GreatWall_Computer / Android 16 (SDK 36) / userdebug, adb over TCP `10.42.37.36:5555`.
+
+- `adb install -r -t` succeeded; `dumpsys package` reads back `versionName=2.3.1-avf.1`, `versionCode=12231054`, `minSdk=26`, `targetSdk=28`.
+- Cold start via `am start -W`: `TotalTime 1006 ms`, `WaitTime 1008 ms`; `DshLaunch` logged `first frame 906 ms, ready 973 ms, handed over 1632 ms, gone 8192 ms`.
+- The engine starts with the app: `virtmgr` launches a non-protected `crosvm` VM (`cid: 2048`, `--mem 3072`, `maxcpus=2`) against the device virt APEX `microdroid_kernel`, with the six shared directories `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` mounted over 9p; `virtmgr` prints an `unknown partition` warning for `runtime-avf/rootfs.ext4`, which is the existing normal path.
+- The guest `image.version` is `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38` with a 1,153,122,304 B `rootfs.ext4` and `memory_mib: 3072` in `vm-config.json`; `vm-console.log` shows `[vm-init] starting dsh web on 127.0.0.1:3080` and four vsock forwards coming up.
+- The UI shows "本机 · 运行中", so the engine is usable. Skydive and the agent hive were **not re-tested** on device this round: upstream 2.3.1 only touches Skydive's background-screen shell settings path, and the device sat on an idle desktop so the Shizuku / wireless ADB pairing branch never ran. This entry only claims install-and-run.
+
 ## 2.3.0 · 2026-12-22
 
 ### 中文
