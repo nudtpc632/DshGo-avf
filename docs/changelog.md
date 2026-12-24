@@ -2,6 +2,18 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 2.3.3 · 2026-12-24
+
+### 中文
+
+- **登录提示缓存稳下来** 修 OpenAI 官方登录的提示缓存前缀不稳定的问题，同一段对话不再因为前缀漂移而反复重建缓存；网关侧的缓存命中统计同步修正，`/cost` 里的缓存数不再虚高。
+- **Skydive 握手更明确** 握手不再写死客户端版本头，改用 `User-Agent` 标明应用版本与平台；服务端拒绝（403）时提示改为「可能与客户端版本、账号权限或所在地区有关」，不再一律说成「升级套餐」。实时会话默认开启语音，任务可以留空直接开始。
+
+### English
+
+- **Stable prompt caching** Fixed an unstable cache prefix for official OpenAI sign-in, so the same conversation no longer rebuilds its cache because the prefix drifted. Gateway cache hit accounting is corrected too, so `/cost` no longer over-reports cache reads.
+- **Clearer Skydive handshake** The handshake no longer pins a client version header and identifies the app version and platform via `User-Agent`. A 403 now says the server refused the connection and may relate to the app version, account permissions or region, instead of always blaming the plan. Live sessions default to voice on, and the task may be left empty.
+
 ## 2.3.2 · 2026-12-23
 
 ### 中文
@@ -23,6 +35,88 @@
 ### English
 
 - **Android · Skydive Lab** Fixed a startup failure on some devices where sending the first instruction with Shizuku or wireless ADB connected triggered a package name mismatch for UID 2000. Existing ADB pairings remain valid.
+
+## 2.3.3-avf.1 · 2026-12-24
+
+### 中文
+
+同步上游 `2.3.3`（`0f53cf56c` 与 `3ceb5a925` 两个提交）。上游本轮只发 issue 修复，没有版本号 bump、没有新 tag、`runtime/` 与补丁链零改动；本仓库按 `-avf.N` 惯例发 `2.3.3-avf.1`。排除项与前几版相同：不含 macOS / Windows / Linux 桌面端，不含日 / 俄 / 西 / 韩四语，不含原生插件插槽。
+
+本版内容：
+
+- **OpenAI 官方登录的提示缓存前缀稳定化（`0f53cf56c` / 上游 #4300）**：`siwc/provider.mjs` 之前把随请求变化的时间戳与随机段拼进系统提示前缀，导致同一段对话每次前缀都不同，服务端侧提示缓存永远打不中，长对话的输入计费与首字延迟都受影响。现在把这部分移出前缀，前缀只由会话稳定内容构成。同一提交还修了网关缓存统计：`gateway.js` 与 `gateway-translate.js` 里的 cache read / cache write 计数分别按各自的 usage 字段取，不再把 `cached_tokens` 算成写入；`/cost` 与步骤详情页的缓存数字随之对上。两份 vendor 副本（`runtime/bridge/dsh-go-bridge/lib/vendor/` 与 `runtime/agent-host/lib/vendor/`）逐字节同步改。
+- **Skydive 握手与 403 提示（`3ceb5a925` / 上游 #4305）**：`SkydiveProtocol.kt` 不再写死 `OAI-Client-Version`，握手改用 `User-Agent` 标明应用版本与 Android 平台，避免服务端按旧版本号拒绝。`skydiveHintPlan` 更名为 `skydiveHintForbidden`，403 的提示从「请检查套餐和地区是否支持 Skydive」改成「服务器拒绝了连接（403）。可能与客户端版本、账号权限或所在地区有关」——上一版把任意 403 都说成套餐问题是错的。`skydive_state.dart` 里实时会话的语音开关默认改为开启（`voiceEnabled` 默认 `true`，读取偏好时不再用 `false` 兜底而是保留 `null` 让调用方决定），任务可以留空直接开始。
+- **`app/lib/l10n/gen/` 仍不追踪**（#58 阶段 A），l10n 由 114 parts / 11981 keys 重新生成；上游 `3ceb5a925` 带的 `es`/`ja`/`ko`/`ru` 四语与 `gen/` 在本仓库丢弃，只取 `zh`/`en`。`runtime/patches/`、`runtime/locks/`、`runtime/bridge/dsh-go-bridge`（`0.5.0`）零改动，补丁链指纹不变。
+- **随包 guest 镜像回到主线份**：`vm-image.yml` run `51223610042` 的 artifact `vm-image-arm64-v8a`，`runtimeVersion` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38`，`rootfs-vm-arm64-v8a.ext4` 1,153,122,304 B、SHA-256 `b4c249a5…` 与 manifest 一致，`vm-config.json` 为 `memory_mib: 3072`、`maxcpus=2`、内核走 virt APEX 的 `microdroid_kernel`。这份镜像没有 `kernel.bin`——`kernel.bin` 只属于 `variant/xkernel`（`AvfImage.kt:148` 的 `KERNEL_ASSET`），主线 `AvfImage.install()` 从设备 virt APEX 取内核、完全忽略该文件，故打包前已从 `runtime/out-vm/` 与 `runtime/out-vm/assets/runtime-avf/` 删除 xkernel 残留的两份 9,448,465 B 文件。
+
+#### 验证情况
+
+生成物与文档门禁：`l10n_merge.py --check`（114 parts / 11981 keys）、`guide_sync.py --check`、`make_replay_viewer.py --check`、`sdk/plugin-kit/scripts/sync-skill.mjs --check`、`tooling/check_docs_hygiene.py` 全通；`flutter analyze` 0 error / 0 warning（1986 条 `deprecated_member_use` info 仍是既有基线）。
+
+定向测试：`app/test/phone/skydive_channel_test.dart` + `skydive_lab_page_test.dart` 34 pass；上游新加的 `runtime/tests/agent-host-gateway-server.test.mjs` + `agent-host-gateway-translate.test.mjs` 30 pass；`app/tool/engine_auth/siwc-provider.test.mjs` 通过。
+
+CI（run `51469291287`，attempt 2）**全绿**：首跑 `Runtime, bridge and memory replay` 在 `runtime/tests/title-projection-refresh.test.mjs` 失败，重跑后 success。这是上游引擎侧的既有偶发（同 commit 上时通时不通，2.3.2-avf.1 那次也是同一处），与本轮改动无关；其余 22 个 job 一跑即过，`CI OK` success。
+
+#### 构建产物
+
+`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.3-avf.1 -- --android-skip-build-dependency-validation`，`assembleArm64Release` 1222.6 s 完成：
+
+- `app-arm64-release.apk` 1,438,701,312 B，SHA-256 `367b5ebc5d0c0ea9970489667220aa5da6fa3431c24cb041f9e23ea993d68abc`；
+- `versionName=2.3.3-avf.1`，`versionCode=12240935`（由构建分钟推导），`minSdk=26`，`targetSdk=28`，仅 arm64-v8a；
+- `aapt2 dump badging` 回读 `APK JNI class definitions preserved`，`GeneratedPluginRegistrant` 门禁通过；
+- APK 内 `assets/runtime-avf/` 只有 `vm-manifest.json` 与 `rootfs-vm-arm64-v8a.ext4` 两项，manifest 回读 `…vm0e6f199bcf38`、`memoryMib: 3072`；
+- 本机没有 `app/android/key.properties`，APK 为 debug 签名。
+
+#### 真机
+
+`pd2508` / GreatWall_Computer / Android 16（SDK 36）/ userdebug，adb over TCP `10.42.37.36:5555`。
+
+- `adb install -r -t` 成功；`dumpsys package` 回读 `versionName=2.3.3-avf.1`、`versionCode=12240935`、`minSdk=26`、`targetSdk=28`。
+- 首次启动按新 `image.version` 自动重装 guest 镜像，设备侧 `vm-config.json` 从旧的 `memory_mib: 2048` / `kernel: …/kernel.bin` 换成 `memory_mib: 3072` / `kernel: /apex/com.android.virt/etc/fs/microdroid_kernel`，`image.version` 为 `…vm0e6f199bcf38`。
+- 重装后冷启动 `am start -W` 报 `LaunchState: COLD`、`TotalTime: 502`；`DshLaunch` 记 `first frame 455 ms, ready 500 ms, handed over 807 ms, gone 5834 ms`。
+- 引擎随包起来：`virtmgr` 用 `crosvm` 起非受保护 VM（`cid: 2054`、`--mem 3072`、`maxcpus=2`），内核取 `--params` 前那个 `/apex/com.android.virt/etc/fs/microdroid_kernel` 文件描述符；六个共享目录 `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` 以 9p 挂载；`virtmgr` 对 `runtime-avf/rootfs.ext4` 打印 `unknown partition` 警告，属既有正常路径。
+- `vm-console.log` 记 `[vm-init] boot: Linux 6.6.98-android15-8-ga95f39af1cac-ab13905842 root ro`、`[vm-init] starting dsh web on 127.0.0.1:3080`，四条 vsock 转发（`3080`、`3081`、`13082`、`13083`）全部建立。
+- 未运行：Skydive 后台屏配对流程（设备停在空闲桌面态，Shizuku / 无线 ADB 分支未被触发）、蜂巢多 Agent 房间、xkernel 变体发版。
+
+### English
+
+Synced upstream `2.3.3` (the two commits `0f53cf56c` and `3ceb5a925`). Upstream only shipped issue fixes this round — no version bump, no new tag, and no change to `runtime/` or the patch chain — so this fork releases `2.3.3-avf.1` per the `-avf.N` convention. Exclusions match earlier releases: no macOS / Windows / Linux desktop app, no Japanese / Russian / Spanish / Korean, no native plugin slots.
+
+What is in this release:
+
+- **Stable prompt-cache prefix for official OpenAI sign-in (`0f53cf56c` / upstream #4300).** `siwc/provider.mjs` used to splice a per-request timestamp and random segment into the system prompt prefix, so every turn of the same conversation produced a different prefix, the server-side prompt cache never hit, and long conversations paid both input tokens and time-to-first-token for it. That material moves out of the prefix, which now consists only of stable conversation content. The same commit fixes gateway cache accounting: `gateway.js` and `gateway-translate.js` now read cache read and cache write from their own usage fields instead of counting `cached_tokens` as a write, so the numbers in `/cost` and the step detail page line up. Both vendored copies (`runtime/bridge/dsh-go-bridge/lib/vendor/` and `runtime/agent-host/lib/vendor/`) are byte-identical.
+- **Skydive handshake and the 403 message (`3ceb5a925` / upstream #4305).** `SkydiveProtocol.kt` no longer pins `OAI-Client-Version` and identifies the app version and Android platform through `User-Agent`, so the server stops rejecting based on a stale version string. `skydiveHintPlan` is renamed `skydiveHintForbidden` and the 403 message changes from "check whether your plan and region support Skydive" to "the server refused the connection (403). This may relate to the client version, account permissions or region" — the previous text blamed the plan for any 403, which was wrong. `skydive_state.dart` now defaults the live-session voice toggle to on (`voiceEnabled` defaults to `true`, and reading the preference keeps `null` for the caller to decide instead of falling back to `false`), and a task may be left empty.
+- **`app/lib/l10n/gen/` is still untracked** (#58 phase A), so l10n regenerates from source at 114 parts / 11981 keys; the `es`/`ja`/`ko`/`ru` locales and `gen/` that upstream `3ceb5a925` carries are dropped here, keeping only `zh`/`en`. `runtime/patches/`, `runtime/locks/` and `runtime/bridge/dsh-go-bridge` (`0.5.0`) are unchanged, so the patch-chain fingerprints are identical.
+- **The bundled guest image is the mainline one again**: artifact `vm-image-arm64-v8a` from `vm-image.yml` run `51223610042`, `runtimeVersion` `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm0e6f199bcf38`, `rootfs-vm-arm64-v8a.ext4` at 1,153,122,304 B with SHA-256 `b4c249a5…` matching the manifest, `vm-config.json` at `memory_mib: 3072` and `maxcpus=2`, kernel taken from the virt APEX `microdroid_kernel`. This image has no `kernel.bin`: that file belongs to `variant/xkernel` only (the `KERNEL_ASSET` constant at `AvfImage.kt:148`), and mainline `AvfImage.install()` takes the kernel from the device virt APEX and ignores it entirely, so the two 9,448,465 B xkernel leftovers under `runtime/out-vm/` and `runtime/out-vm/assets/runtime-avf/` were deleted before packaging.
+
+#### Testing
+
+Generation and doc gates: `l10n_merge.py --check` (114 parts / 11981 keys), `guide_sync.py --check`, `make_replay_viewer.py --check`, `sdk/plugin-kit/scripts/sync-skill.mjs --check` and `tooling/check_docs_hygiene.py` all pass; `flutter analyze` reports 0 errors / 0 warnings (the 1986 `deprecated_member_use` infos are the existing baseline); `tooling/check_runtime_bundle.py arm64` passes (schema 1, 5 files).
+
+Targeted tests: `app/test/phone/skydive_channel_test.dart` plus `skydive_lab_page_test.dart` 34 pass; the upstream-added `runtime/tests/agent-host-gateway-server.test.mjs` plus `agent-host-gateway-translate.test.mjs` 30 pass; `app/tool/engine_auth/siwc-provider.test.mjs` passes.
+
+CI (run `51469291287`, attempt 2) is **all green**: the first attempt failed `Runtime, bridge and memory replay` at `runtime/tests/title-projection-refresh.test.mjs` and passed on re-run. That is an existing flake in the upstream engine side (the same test is intermittent on the same commit, and it failed the same way for 2.3.2-avf.1), unrelated to this round; the other 22 jobs passed first try and `CI OK` succeeded.
+
+#### Build
+
+`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.3-avf.1 -- --android-skip-build-dependency-validation`, `assembleArm64Release` finished in 1222.6 s:
+
+- `app-arm64-release.apk` is 1,438,701,312 B, SHA-256 `367b5ebc5d0c0ea9970489667220aa5da6fa3431c24cb041f9e23ea993d68abc`;
+- `versionName=2.3.3-avf.1`, `versionCode=12240935` (derived from the build minute), `minSdk=26`, `targetSdk=28`, arm64-v8a only;
+- `aapt2 dump badging` reads back `APK JNI class definitions preserved` and the `GeneratedPluginRegistrant` gate passes;
+- `assets/runtime-avf/` inside the APK holds exactly two entries, `vm-manifest.json` and `rootfs-vm-arm64-v8a.ext4`, and the manifest reads back `…vm0e6f199bcf38` with `memoryMib: 3072`;
+- there is no `app/android/key.properties` here, so the APK is debug-signed.
+
+#### Real device
+
+`pd2508` / GreatWall_Computer / Android 16 (SDK 36) / userdebug, adb over TCP `10.42.37.36:5555`.
+
+- `adb install -r -t` succeeded; `dumpsys package` reads back `versionName=2.3.3-avf.1`, `versionCode=12240935`, `minSdk=26`, `targetSdk=28`.
+- The first launch reinstalls the guest image for the new `image.version`; the device-side `vm-config.json` moves from the old `memory_mib: 2048` / `kernel: …/kernel.bin` to `memory_mib: 3072` / `kernel: /apex/com.android.virt/etc/fs/microdroid_kernel`, with `image.version` at `…vm0e6f199bcf38`.
+- After the reinstall, a cold `am start -W` reports `LaunchState: COLD` and `TotalTime: 502`; `DshLaunch` logs `first frame 455 ms, ready 500 ms, handed over 807 ms, gone 5834 ms`.
+- The engine comes up with the app: `virtmgr` launches a non-protected `crosvm` VM (`cid: 2054`, `--mem 3072`, `maxcpus=2`) against the `/apex/com.android.virt/etc/fs/microdroid_kernel` file descriptor ahead of `--params`, with the six `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` directories mounted over 9p; `virtmgr` prints an `unknown partition` warning for `runtime-avf/rootfs.ext4`, which is the existing normal path.
+- `vm-console.log` records `[vm-init] boot: Linux 6.6.98-android15-8-ga95f39af1cac-ab13905842 root ro` and `[vm-init] starting dsh web on 127.0.0.1:3080`, with all four vsock forwards (`3080`, `3081`, `13082`, `13083`) established.
+- Not run: the Skydive background-screen pairing flow (the device stayed on the idle launcher, so the Shizuku / wireless ADB branches were never reached), hive multi-agent rooms, and the xkernel variant release.
 
 ## 2.3.2-avf.1 · 2026-12-23
 

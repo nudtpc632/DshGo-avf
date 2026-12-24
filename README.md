@@ -12,19 +12,19 @@
 >
 > | 发行线 | 当前版本 | 运行后端 | guest 内存 | 适合谁 |
 > |---|---|---|---|---|
-> | **主线**（推荐，Latest） | [v2.3.2-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.3.2-avf.1) | AVF，内核来自设备 virt APEX（microdroid） | **3G** + 2G 工作空间 | 绝大多数设备：功能最新、内存最大，App 内「检查更新」跟随此线 |
-> | **xkernel 变体**（prerelease） | [v2.3.2-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.3.2-avf.1-xkernel) | AVF，内核**随 APK 内置**（X-Kernel） | **2G** + 1.5G 工作空间 | 设备 APEX 缺少可用 guest 内核时的兼容选择；功能与主线同为 2.3.2，内存较小；更新需手动下载 |
+> | **主线**（推荐，Latest） | [v2.3.3-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.3.3-avf.1) | AVF，内核来自设备 virt APEX（microdroid） | **3G** + 2G 工作空间 | 绝大多数设备：功能最新、内存最大，App 内「检查更新」跟随此线 |
+> | **xkernel 变体**（prerelease） | [v2.3.3-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.3.3-avf.1-xkernel) | AVF，内核**随 APK 内置**（X-Kernel） | **2G** + 1.5G 工作空间 | 设备 APEX 缺少可用 guest 内核时的兼容选择；功能与主线同为 2.3.3，内存较小；更新需手动下载 |
 > | **标准版**（旧线，维护停止） | [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4) | **PRoot ↔ AVF 可切换** | 随手机存储（PRoot）/ 2G（AVF） | 需要 PRoot 兼容启动的设备；功能停在 1.6.1，不再同步上游新功能 |
 >
-> 三条线**同一固定发布密钥**（v1.7.0-avf.6 起），可互相覆盖安装切换、数据保留；从 avf.4/avf.5 或上游原版升上来需先卸载一次。主线与 xkernel 变体同引擎、同补丁链，差异只在内核来源与 guest 内存；主线已到 2.3.2，xkernel 变体同步到 [v2.3.2-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.3.2-avf.1-xkernel)，两条线同版本。
+> 三条线**同一固定发布密钥**（v1.7.0-avf.6 起），可互相覆盖安装切换、数据保留；从 avf.4/avf.5 或上游原版升上来需先卸载一次。主线与 xkernel 变体同引擎、同补丁链，差异只在内核来源与 guest 内存；主线已到 2.3.3，xkernel 变体同步到 [v2.3.3-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.3.3-avf.1-xkernel)，两条线同版本。
 >
-> **DSHGO-AVF 最新发行版：[v2.3.2-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.3.2-avf.1)**（同步上游 v2.3.0 / v2.3.1 / v2.3.2：**Skydive 实验室进主线**（实时看屏 / 语音对话 / 画屏批注 / 控屏执行，后台屏·主屏·无障碍三种操控）、蜂巢接入 WebDSH 与官方 DSH Desktop、同后端多实例成员与逐席位模型 / 思考深度 / 工作区、伙伴小屋升为蜂巢 Super Agent 总控台、群聊气泡 / 纯文字双排版、千问 / 智谱 / MiniMax / xAI 媒体渠道；另修 Skydive 后台屏启动时 Shell 读系统设置触发的 UID 2000 校验失败（上游 2.3.1），以及上游 2.3.1 正式包漏掉 Flutter 插件注册代码导致的启动闪退（上游 2.3.2 紧急修复；本仓库的包未受影响，复验通过）；AVF 2 核 3G + 2G 工作空间，DSH 引擎 0.3.0-rc.2。本版仍不含 macOS / Windows / Linux 桌面端与日俄西韩四语）
+> **DSHGO-AVF 最新发行版：[v2.3.3-avf.1](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.3.3-avf.1)**（同步上游 v2.3.3 的两个修复：**OpenAI 官方登录的提示缓存前缀稳定化**（同一段对话不再因前缀漂移而反复重建缓存，长对话的输入计费与首字延迟随之改善，网关侧 cache read / cache write 统计同步修正，`/cost` 不再虚高）、**Skydive 握手与 403 提示**（不再写死客户端版本头，改用 `User-Agent` 标明版本与平台；403 提示改为「可能与客户端版本、账号权限或所在地区有关」，不再一律说成套餐问题；实时会话默认开启语音，任务可留空直接开始）；此前的 2.3.0 / 2.3.1 / 2.3.2 内容不变：**Skydive 实验室进主线**（实时看屏 / 语音对话 / 画屏批注 / 控屏执行，后台屏·主屏·无障碍三种操控）、蜂巢接入 WebDSH 与官方 DSH Desktop、同后端多实例成员与逐席位模型 / 思考深度 / 工作区、伙伴小屋升为蜂巢 Super Agent 总控台、群聊气泡 / 纯文字双排版、千问 / 智谱 / MiniMax / xAI 媒体渠道，以及 Skydive 后台屏 UID 2000 校验失败与上游 2.3.1 启动闪退两个修复；AVF 2 核 3G + 2G 工作空间，DSH 引擎 0.3.0-rc.2。本版仍不含 macOS / Windows / Linux 桌面端与日俄西韩四语）
 >
 > | 下载 | 说明 |
 > |---|---|
-> | [dsh-go-2.3.2-avf.1-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v2.3.2-avf.1/dsh-go-2.3.2-avf.1-arm64.apk) | **推荐**：AVF-only，无 PRoot，约 1.45 GB |
-> | [dsh-go-2.3.2-avf.1-xkernel-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v2.3.2-avf.1-xkernel/dsh-go-2.3.2-avf.1-xkernel-arm64.apk) | 可选变体（prerelease）：内置 X-Kernel，不依赖设备 APEX 内核；与主线同为 2.3.2，guest 内存 2G（主线 3G）、工作空间 1.5G，约 1.45 GB。见 [v2.3.2-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.3.2-avf.1-xkernel) |
-> | [Gitee 镜像](https://gitee.com/openkylin/dsh-go-avf/releases/tag/v2.3.2-avf.1) | 国内直连可达：版本说明与 `SHA256SUMS`；APK 体积超过 Gitee 附件上限，仍走上方 GitHub 直链或 `gh-proxy.com` 镜像 |
+> | [dsh-go-2.3.3-avf.1-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v2.3.3-avf.1/dsh-go-2.3.3-avf.1-arm64.apk) | **推荐**：AVF-only，无 PRoot，约 1.45 GB |
+> | [dsh-go-2.3.3-avf.1-xkernel-arm64.apk](https://github.com/nudtpc632/DshGo-avf/releases/download/v2.3.3-avf.1-xkernel/dsh-go-2.3.3-avf.1-xkernel-arm64.apk) | 可选变体（prerelease）：内置 X-Kernel，不依赖设备 APEX 内核；与主线同为 2.3.3，guest 内存 2G（主线 3G）、工作空间 1.5G，约 1.45 GB。见 [v2.3.3-avf.1-xkernel](https://github.com/nudtpc632/DshGo-avf/releases/tag/v2.3.3-avf.1-xkernel) |
+> | [Gitee 镜像](https://gitee.com/openkylin/dsh-go-avf/releases/tag/v2.3.3-avf.1) | 国内直连可达：版本说明与 `SHA256SUMS`；APK 体积超过 Gitee 附件上限，仍走上方 GitHub 直链或 `gh-proxy.com` 镜像 |
 >
 > 本版只发布 noproot（AVF-only）安装包；需要 PRoot 兼容启动的标准版请使用 [v1.6.1-avf.4](https://github.com/nudtpc632/DshGo-avf/releases/tag/v1.6.1-avf.4)。⚠️ v1.7.0-avf.6 起启用固定发布密钥，与 avf.4/avf.5 签名不同，**需卸载后安装**；avf.6 及之后的正式版同签名，支持覆盖升级与 App 内自更新。
 >
@@ -65,6 +65,8 @@
 >
 > ✨ v2.3.0-avf.1 同步上游 2.3.0 的**Skydive 实验室**与**蜂巢生态**：Android 端可把所选屏幕实时共享给支持 Skydive 的 ChatGPT 账号，边看边说边让它落笔圈画并替你操控手机（后台屏 / 主屏 · Shizuku / 主屏 · 无障碍三种操控，实时语音与字幕、无限画屏批注、丝滑 / 速度两种光标手感、居中展开悬浮岛与敏感页安全护栏，须手动点「开始」才共享）；蜂巢接入 **WebDSH 与官方 DSH Desktop**（复用原生会话与插件、会话邀请、群成员选择、ACP 历史补全），支持**同后端多实例成员**与**逐席位模型 / 思考深度 / 工作区**，群聊可选「气泡（顶嵌被回复原话）」或「纯文字」并写清谁问谁；**伙伴小屋升为蜂巢 Super Agent 总控台**，工具与蜂巢改卡片呈现、思考与工具过程可默认隐藏；媒体生图新增**千问 / 智谱 / MiniMax / xAI** 渠道；跨主机 Agent 提问 / 接手 / 撤回回执与投递顺序加固。本仓库另修掉蜂巢活动时间轴把 guest 时钟偏快的未来事件挤出视野的问题（[issue #80](https://github.com/nudtpc632/DshGo-avf/issues/80)）。本版仍**不含** macOS / Windows / Linux 桌面端与日俄西韩四语（见[更新日志](docs/changelog.md)）。
 > ✨ v2.3.2-avf.1 承接上游 2.3.1 + 2.3.2：前者修 Skydive「后台屏」在部分设备用 Shizuku 或无线 ADB 连接时，发第一条指令后因 Shell 读系统设置触发调用包名与 UID 2000 校验失败而启动不了（#4273，已配对设备无需重新配对）；后者是上游 2.3.1 正式包漏掉 Flutter 插件注册代码（`GeneratedPluginRegistrant`）导致的启动闪退紧急修复（#4285）。本仓库的包一直带这个注册类，用上游收紧后的 `check_apk_jni.py` 复验通过，因此本版直接取名 2.3.2-avf.1，跳过一个存在闪退风险的 2.3.2-avf.1。
+>
+> ✨ v2.3.3-avf.1 承接上游 2.3.3 的两个修复：#4300 让 OpenAI 官方登录的提示缓存前缀只由会话稳定内容构成，同一段对话不再因前缀漂移反复重建缓存，长对话的输入计费与首字延迟随之改善，网关侧 cache read / cache write 统计同步修正、`/cost` 不再虚高；#4305 让 Skydive 握手不再写死客户端版本头（改用 `User-Agent` 标明应用版本与 Android 平台），403 提示从「请检查套餐和地区」改成「可能与客户端版本、账号权限或所在地区有关」，实时会话默认开启语音、任务可留空直接开始。上游本轮只发修复，没有版本号 bump，本仓库按 `-avf.N` 惯例取名 2.3.3-avf.1。
 >
 > 🐝 v2.3.2-avf.1-xkernel 把 2.3.2 同步到 xkernel 变体，两条线同版本：Skydive 后台屏 UID 2000 修复与插件注册类复验全部与主线一致；guest 内核仍是**随 APK 内置的 X-Kernel**（`openkylin/x-kernel` `4ae603f`，9.0 MB，安装时校验 SHA-256），guest 内存 2G + 1.5G 工作空间。`vm-image.yml` 在变体分支一次跑通（run `51264420230`），镜像 `image.version` 为 `…vm01d1feb9801f`、内核 sha `8be4ff6f…`、`dsh-go-bridge` 0.5.0。真机（长城 pd2508）强杀冷启动取证：`COLD 559 ms`、首帧 505 ms、`git_commit=4ae603f`、`smp=2`、`vm-ctl: tcp:13081` 桥接正常，设备上 `kernel.bin` / `rootfs.ext4` 的 SHA-256 与 CI manifest 逐字节一致。同上**不含** Windows / Linux 桌面端、日俄西韩四语与原生插件插槽。
 
@@ -121,7 +123,7 @@
 <a id="download"></a>
 <h3 align="center">下载 DSHGO-AVF</h3>
 
-<p align="center">下载本仓库维护的 DSHGO-AVF 安装包（当前 v2.3.2-avf.1，arm64 noproot 版；安装后仍显示应用名 DSH Go）。需要 PRoot 兼容启动请使用 v1.6.1-avf.4 标准版。</p>
+<p align="center">下载本仓库维护的 DSHGO-AVF 安装包（当前 v2.3.3-avf.1，arm64 noproot 版；安装后仍显示应用名 DSH Go）。需要 PRoot 兼容启动请使用 v1.6.1-avf.4 标准版。</p>
 
 <p align="center">
   <a href="https://github.com/nudtpc632/DshGo-avf/releases/latest"><img alt="从 GitHub Releases 下载 AVF 版" src="https://img.shields.io/badge/GitHub%20Releases-%E4%B8%8B%E8%BD%BD%20AVF%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="上游原版下载" src="https://img.shields.io/badge/%E4%B8%8A%E6%B8%B8%E5%8E%9F%E7%89%88-dsh--Go-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
