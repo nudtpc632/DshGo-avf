@@ -103,7 +103,15 @@ versionCode = (年 - 2026) × 10^8 + MMDDhhmm      时钟固定按 UTC+8
    - 公测起加 `--github`：GitHub Release 由脚本建（标题 `DSH Go <版本>`，正文取 `docs/changelog.md` 对应一节）。`release_assets.py` 最后打印的 `gh release create …` 不用再手动跑。
    - 测试版（版本名带 `-`）脚本自动加 `--prerelease`：`releases/latest` 和 `releases/latest/download/…` 都跳过预发布，公开下载桶根目录的 `update.json` 也不换，只有正式版会推给用户。
 6. **内测期间**（`DOWNLOAD_ACCESS=key`）不加 `--github`，见下面「内测通道」。
-7. **验证**：在装着上一版的手机上 设置 → 关于 → 检查更新，走完下载和安装。
+7. **读回 Release 文案**：在上一条之后立刻跑，确认标题和正文原样存住：
+
+   ```sh
+   python3 tooling/check_release_text.py --tag <tag> \
+       --name-file dist/title.txt --notes-file dist/notes.md
+   ```
+
+   要核对的内容先落成 UTF-8 文件再交给它；比对时会忽略换行符与末尾空白（API 不保留），`?` 的数量变化才是真损坏。它读的是 GitHub 上已经存住的值，所以能抓到「文件对、上传路上被换成了 `?`」这种只在读取时才能发现的问题。加 `--gitee` 连 Gitee Release 一起核对。非 0 退出就不要往下走。
+8. **验证**：在装着上一版的手机上 设置 → 关于 → 检查更新，走完下载和安装。
 
 ## 内测通道（go.chimneys.ai/beta）
 
