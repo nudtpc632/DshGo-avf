@@ -1,0 +1,41 @@
+diff --git a/entry/src/main.rs b/entry/src/main.rs
+index 1d87273b5..4a7c4edef 100644
+--- a/entry/src/main.rs
++++ b/entry/src/main.rs
+@@ -74,6 +74,21 @@ fn print_test_result(module_name: &str, test_name: &str, result: unittest::TestR
+ #[cfg(not(feature = "unittest"))]
+ pub const CMDLINE: &[&str] = &["/bin/sh", "-c", include_str!("init.sh")];
+ 
++/// `init=<path>` on the kernel command line replaces the built-in init
++/// script: the AVF guest runs the rootfs /init as PID 1.
++#[cfg(not(feature = "unittest"))]
++fn init_cmdline() -> Option<alloc::vec::Vec<alloc::string::String>> {
++    let cmdline = khal::cmdline()?;
++    for token in cmdline.split_whitespace() {
++        if let Some(path) = token.strip_prefix("init=") {
++            if !path.is_empty() {
++                return Some(alloc::vec![alloc::string::String::from(path)]);
++            }
++        }
++    }
++    None
++}
++
+ fn print_boot_info() {
+     image_metadata::print();
+ }
+@@ -96,11 +111,9 @@ fn kernel_main() {
+     #[cfg(target_arch = "aarch64")]
+     apploader_service::start(launch_dynamic_ta);
+ 
+-    let args = CMDLINE
+-        .iter()
+-        .copied()
+-        .map(str::to_owned)
+-        .collect::<Vec<_>>();
++    let args = init_cmdline().unwrap_or_else(|| {
++        CMDLINE.iter().copied().map(str::to_owned).collect::<Vec<_>>()
++    });
+     let envs = [];
+ 
+     // Spawn PID 1 as a fresh user task and return. This runs on the PID-less

@@ -200,7 +200,7 @@ android {
     androidResources {
         // ext4: AvfImage.install reads the VM image's length via assets.openFd(),
         // which only works on uncompressed assets.
-        noCompress += listOf("gz", "xz", "zst", "tar", "ext4")
+        noCompress += listOf("gz", "xz", "zst", "tar", "ext4", "bin")
     }
 
     signingConfigs {
