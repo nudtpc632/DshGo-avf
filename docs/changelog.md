@@ -118,6 +118,57 @@ CI (run `51469291287`, attempt 2) is **all green**: the first attempt failed `Ru
 - `vm-console.log` records `[vm-init] boot: Linux 6.6.98-android15-8-ga95f39af1cac-ab13905842 root ro` and `[vm-init] starting dsh web on 127.0.0.1:3080`, with all four vsock forwards (`3080`, `3081`, `13082`, `13083`) established.
 - Not run: the Skydive background-screen pairing flow (the device stayed on the idle launcher, so the Shizuku / wireless ADB branches were never reached), hive multi-agent rooms, and the xkernel variant release.
 
+## 2.3.3-avf.1-xkernel · 2026-12-24
+
+### 中文
+
+把上游 2.3.3 合并进 `variant/xkernel`，两条线同版本。功能与 2.3.3-avf.1 一致（#4300 的提示缓存前缀稳定化与网关 cache 统计修正、#4305 的 Skydive 握手与 403 提示；同样不含 macOS / Windows / Linux 桌面端、日俄西韩四语与原生插件插槽），本条目只记变体侧的镜像重编、构建链与验证。
+
+- **本版必须重编镜像，不能复用 2.3.2 的 artifact**：2.3.3 的 `75291b90e` 改了 `runtime/bridge/dsh-go-bridge/lib/agents/gateway.js`（新增 `gatewayCacheKey()`，按会话稳定内容派生 `prompt_cache_key` 与 `session-id` 亲和性）与 `gateway-translate.js`（cache read / write 按各自 usage 字段取）；而 `runtime/build-vm-image.sh` 的 `inputs_sha` 把 `runtime/bridge/**` 整体算进指纹，也就是说这份代码被**固化进 rootfs**。直接拿 2.3.2 那份镜像打包，VM 后端会静默跑旧网关代码、修复形同虚设，因此本版重跑了 `vm-image.yml`。
+- **CI 重编通过**：`variant/xkernel`（head `1d2aab1d3`）上的 run `51498285610`（workflow_dispatch）与 `51498118159`（pull_request，同 head）均 success，后者 artifact 2,316,027,593 B。新 `runtimeVersion` 为 `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm5ca075291f44`（旧 `…vm01d1feb9801f`），`rootfs-vm-arm64-v8a.ext4` 1,153,126,400 B、SHA-256 `ebe77a6e…`、`kernel.bin` 9,448,465 B、SHA-256 `dcea5ea0…`，manifest 的 `dshGoBridge.version` 仍为 `0.5.0`。
+- **内核 sha 变动属预期**：`runtime/locks/xkernel.json` 仍钉 `4ae603fba9bf`，但 `kernel.bin` 的 SHA-256 从上一版的 `8be4ff6f…` 变为 `dcea5ea0…`——Rust 侧产物逐比特不可重现（2.2.0 那次同样遇到），以 manifest 为准并逐字节核对设备侧文件。
+- **镜像里的网关确实是新版**（本版验收标准）：对 rootfs 做二进制探针，`gatewayCacheKey` 出现 2 次、`prompt_cache_key` 29 次；旧镜像分别是 0 次与 26 次。`createChannelGateway` 两份都是 2 次，说明差异只在修复本身。
+- **guest 形态不变**：2048 MiB 内存（主线 3072 MiB；X-Kernel 的 DMA streaming pool 需要 4 GiB 以下页）、workspace tmpfs 1536m、`console=ttyS0`、raw 根盘 `vda`、`init=/init`。
+
+#### 验证情况
+
+构建产物：`tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.3-avf.1-xkernel -- --android-skip-build-dependency-validation`，`assembleArm64Release` 1169.7 s 完成，产出 `app-arm64-release.apk`（1,448,186,127 B，SHA-256 `c8f4ea5e781b521dd981c75ac75330ac16e821f0ecbb4f8bdfd62395962355f9`，`versionName 2.3.3-avf.1-xkernel` / `versionCode 12241132`，`minSdk 26`，targetSdk 28，`arm64-v8a`）。APK 内 `assets/runtime-avf/` 三项回读一致：`kernel.bin` 9,448,465 B、`rootfs-vm-arm64-v8a.ext4` 1,153,126,400 B、manifest `…vm5ca075291f44` / `boot.memoryMib 2048`；对 APK 里的 rootfs 重算 SHA-256 为 `ebe77a6e…`，与 manifest 逐字节一致。`aapt2 dump badging` 回读 `APK JNI class definitions preserved`。
+
+生成物与文档门禁：`l10n_merge.py --check`（114 parts / 11981 keys）、`guide_sync.py --check`（40 files）、`make_replay_viewer.py --check`、`sync-skill.mjs --check`、`tooling/check_docs_hygiene.py` 全通；`tooling/check_runtime_bundle.py arm64` 报 `runtime verified: arm64 (arm64-v8a), schema 1, 5 files`。本轮只动镜像与文档，未重跑 `flutter analyze` 与包级测试（主线 `db6e7df9a` 上的那批结果仍适用）。
+
+真机（长城 pd2508 / Android 16 / SDK 36，arm64-v8a，userdebug，`adb` over `10.42.37.36:5555`）：
+
+- **装**：`adb install -r -t` 覆盖成功，`dumpsys package` 读到 `versionName=2.3.3-avf.1-xkernel`、`versionCode=12241132`、`minSdk=26`、`targetSdk=28`。
+- **设备上就是 CI 那份新镜像**：`runtime-avf/image.version` 为 `…vm5ca075291f44`，`kernel.bin` 9,448,465 B、`rootfs.ext4` 1,153,126,400 B，`vm-config.json` 为 `memory_mib: 2048` / `kernel: …/kernel.bin` / `console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2`；设备侧 `sha256sum` 给出 `dcea5ea0…` 与 `ebe77a6e…`，与 manifest 逐字节一致。
+- **强杀冷启动**：`am force-stop` 后 `am start -W` 报 `Status: ok` / `LaunchState: COLD` / `TotalTime 589`；`DshLaunch` 记 `first frame 482 ms, ready 564 ms, handed over 1105 ms, gone 6448 ms`。随后 `virtmgr_xkernel_vm_launcher`（root）、`io.github.ccch1mneyyy.dsh_app`、`virtmgr_vm` 与两个 `crosvm_dsh-go` 齐全。
+- **VM 从内置内核启**：`virtmgr` 起非受保护 VM（`cid: 2050`、`--mem 2048`、`maxcpus=2`），内核取 `runtime-avf/kernel.bin` 的文件描述符，六个 `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` 以 9p 挂载，balloon 启用；`virtmgr` 对 `rootfs.ext4` 与 `kernel.bin` 各打一条 `unknown partition` 警告，属既有正常路径。
+- **guest 确实是 X-Kernel**：`vm-console.log` 里 `git_commit = 4ae603fba9bf…`、`target = aarch64-unknown-none-softfloat`、`smp = 2`、`config_sha256 = fb4516d7…`、`build_machine = runner@runnervmdxvd2`、`build_time = 2026-12-24T03:16:14Z`、`[vm-init] boot: Linux 10.0.0 root ro`、`[vm-init] starting dsh web on 127.0.0.1:3080`，四条 vsock 桥（`3080`/`3081`/`13082`/`13083`）与 `vm-ctl: tcp:13081` 全在；启动早期一条 `[KErrorKind::ConnectionRefused]` 是 `vm-ctl` 首次探测时 node 尚未起来，紧随其后的 `vm-ctl: tcp:13081` 成功，不影响启动。
+- **未跑**：OpenAI 提示缓存命中的端到端计费对比（需要真实对话与账号，本轮只验证代码已入镜像）、蜂巢多座位房间、隔网自建中继与 WebRTC P2P（需两台主机）、Skydive 后台屏的 Shizuku / 无线 ADB 配对分支；鸿蒙与 iOS 本轮未构建。
+
+### English
+
+Merged upstream 2.3.3 into `variant/xkernel`, so both lines carry the same version. Features are **identical to 2.3.3-avf.1** (#4300's stable prompt-cache prefix plus the gateway cache accounting fix, #4305's Skydive handshake and 403 message; likewise no macOS / Windows / Linux desktop app, no Japanese/Russian/Spanish/Korean, no native plugin slots); this entry records the variant-side image rebuild, build chain and verification only.
+
+- **This release had to rebuild the image instead of reusing the 2.3.2 artifact.** Upstream `75291b90e` changed `runtime/bridge/dsh-go-bridge/lib/agents/gateway.js` (adding `gatewayCacheKey()`, which derives `prompt_cache_key` and `session-id` affinity from stable conversation content) and `gateway-translate.js` (cache read and write taken from their own usage fields). `runtime/build-vm-image.sh` hashes all of `runtime/bridge/**` into `inputs_sha`, which means that code is **baked into the rootfs**. Packaging the 2.3.2 image would have left the VM backend silently running the old gateway, making the fix cosmetic, so `vm-image.yml` was re-run.
+- **The CI rebuild passed.** On `variant/xkernel` (head `1d2aab1d3`), run `51498285610` (workflow_dispatch) and `51498118159` (pull_request, same head) both succeeded; the latter's artifact is 2,316,027,593 B. The new `runtimeVersion` is `r17-dsh0.3.0-rc.2-node24.22.3-ubuntu24.04.5-vm5ca075291f44` (was `…vm01d1feb9801f`), with `rootfs-vm-arm64-v8a.ext4` at 1,153,126,400 B / SHA-256 `ebe77a6e…`, `kernel.bin` at 9,448,465 B / SHA-256 `dcea5ea0…`, and `dshGoBridge.version` still `0.5.0`.
+- **The kernel sha change is expected.** `runtime/locks/xkernel.json` still pins `4ae603fba9bf`, but `kernel.bin`'s SHA-256 moves from `8be4ff6f…` to `dcea5ea0…` because the Rust side is not bit-reproducible (2.2.0 hit the same thing); the manifest is authoritative and the on-device files are compared byte for byte against it.
+- **The image really carries the new gateway** (this release's acceptance criterion): a binary probe of the rootfs finds `gatewayCacheKey` twice and `prompt_cache_key` 29 times, where the old image had 0 and 26. `createChannelGateway` appears twice in both, so the only difference is the fix itself.
+- **Guest shape unchanged**: 2048 MiB guest memory (mainline 3072 MiB; X-Kernel's DMA streaming pool needs pages below 4 GiB), 1536m workspace tmpfs, `console=ttyS0`, raw image `vda` root disk, `init=/init`.
+
+#### Testing
+
+Build artifact: `tooling/build-apk.sh -f arm64 --release --no-companion --no-star --build-name 2.3.3-avf.1-xkernel -- --android-skip-build-dependency-validation`, `assembleArm64Release` finished in 1169.7 s and produced `app-arm64-release.apk` (1,448,186,127 B, SHA-256 `c8f4ea5e781b521dd981c75ac75330ac16e821f0ecbb4f8bdfd62395962355f9`, `versionName 2.3.3-avf.1-xkernel` / `versionCode 12241132`, `minSdk 26`, `targetSdk 28`, `arm64-v8a`). The three `assets/runtime-avf/` entries read back consistently: `kernel.bin` 9,448,465 B, `rootfs-vm-arm64-v8a.ext4` 1,153,126,400 B, manifest `…vm5ca075291f44` with `boot.memoryMib 2048`; rehashing the rootfs inside the APK gives `ebe77a6e…`, matching the manifest byte for byte. `aapt2 dump badging` reports `APK JNI class definitions preserved`.
+
+Generation and doc gates: `l10n_merge.py --check` (114 parts / 11981 keys), `guide_sync.py --check` (40 files), `make_replay_viewer.py --check`, `sync-skill.mjs --check` and `tooling/check_docs_hygiene.py` all pass; `tooling/check_runtime_bundle.py arm64` reports `runtime verified: arm64 (arm64-v8a), schema 1, 5 files`. This round only touched the image and the docs, so `flutter analyze` and the per-package suites were not re-run (the results from mainline `db6e7df9a` still apply).
+
+Device test (GreatWall pd2508, Android 16 / SDK 36, arm64-v8a, userdebug, `adb` over `10.42.37.36:5555`):
+
+- **Install**: `adb install -r -t` overwrites in place; `dumpsys package` reports `versionName=2.3.3-avf.1-xkernel`, `versionCode=12241132`, `minSdk=26`, `targetSdk=28`.
+- **The device runs the new CI image**: `runtime-avf/image.version` is `…vm5ca075291f44`, `kernel.bin` is 9,448,465 B and `rootfs.ext4` 1,153,126,400 B, `vm-config.json` says `memory_mib: 2048` / `kernel: …/kernel.bin` / `console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2`; on-device `sha256sum` yields `dcea5ea0…` and `ebe77a6e…`, matching the manifest byte for byte.
+- **Force-stop cold start**: after `am force-stop`, `am start -W` reports `Status: ok` / `LaunchState: COLD` / `TotalTime 589`; `DshLaunch` logs `first frame 482 ms, ready 564 ms, handed over 1105 ms, gone 6448 ms`. `virtmgr_xkernel_vm_launcher` (root), `io.github.ccch1mneyyy.dsh_app`, `virtmgr_vm` and two `crosvm_dsh-go` processes all come up.
+- **The VM boots the bundled kernel**: `virtmgr` launches a non-protected VM (`cid: 2050`, `--mem 2048`, `maxcpus=2`) against the `runtime-avf/kernel.bin` file descriptor, mounts the six `/data/sk_shared/{Documents,Music,Pictures,Movies,Download,ota_cache}` directories over 9p and enables the balloon; `virtmgr` prints one `unknown partition` warning each for `rootfs.ext4` and `kernel.bin`, which is the existing normal path.
+- **The guest really is X-Kernel**: `vm-console.log` shows `git_commit = 4ae603fba9bf…`, `target = aarch64-unknown-none-softfloat`, `smp = 2`, `config_sha256 = fb4516d7…`, `build_machine = runner@runnervmdxvd2`, `build_time = 2026-12-24T03:16:14Z`, `[vm-init] boot: Linux 10.0.0 root ro` and `[vm-init] starting dsh web on 127.0.0.1:3080`, with all four vsock bridges (`3080`/`3081`/`13082`/`13083`) plus `vm-ctl: tcp:13081` up. The early `[KErrorKind::ConnectionRefused]` line is `vm-ctl`'s first probe before node is up; the `vm-ctl: tcp:13081` right after succeeds, so it does not affect startup.
+- **Not run**: an end-to-end prompt-cache hit comparison in billing (needs a real conversation and account; this round only proves the code is in the image), multi-seat Hive rooms, the self-hosted relay and WebRTC P2P (needs two hosts), and Skydive's Shizuku / wireless ADB pairing branch; HarmonyOS and iOS were not built this round.
 ## 2.3.2-avf.1 · 2026-12-23
 
 ### 中文
