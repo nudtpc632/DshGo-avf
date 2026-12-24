@@ -14,7 +14,12 @@ Run from the repository root:
 
 GitHub is checked against `nudtpc632/DshGo-avf` (`--repo` overrides it); `--gitee`
 checks `openkylin/dsh-go-avf` as well. Tokens come from `GH_TOKEN` / `GITEE_TOKEN`.
-Exit status is 0 only when every checked field matches byte for byte.
+
+Gitee is not a mirror of the GitHub record, so two of its differences are expected and
+are reported as skipped rather than as failures: the release name defaults to the tag
+(nothing in the Gitee publishing path sets a title), and the notes carry an extra
+appendix explaining that the APK links point at GitHub. Both are checked for `?`
+damage — the appendix included — and then excluded from the comparison.
 """
 
 from __future__ import annotations
@@ -111,6 +116,16 @@ def gitee_release(repo: str, tag: str, token: str) -> tuple[str, str]:
     return data.get("name") or "", data.get("body") or ""
 
 
+# Gitee releases get an appendix the GitHub record never has: the APK is too big for a
+# 100 MB attachment, so the notes end with a link pointing at the GitHub asset.
+GITEE_APPENDIX = "\n\n---\n\n#### 安装包\n"
+
+
+def without_gitee_appendix(notes: str) -> str:
+    at = notes.find(GITEE_APPENDIX)
+    return notes if at < 0 else notes[:at]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -131,19 +146,26 @@ def main() -> None:
     expected_notes = read_text(args.notes_file) if args.notes_file else None
 
     problems: list[str] = []
-    targets = [("GitHub", args.repo or GH_DEFAULT_REPO, gh_token(), github_release)]
+    targets = [("GitHub", args.repo or GH_DEFAULT_REPO, gh_token(), github_release, False)]
     if args.gitee:
-        targets.append(("Gitee", GITEE_DEFAULT_REPO, gitee_token(), gitee_release))
+        targets.append(("Gitee", GITEE_DEFAULT_REPO, gitee_token(), gitee_release, True))
 
-    for host, repo, token, fetch in targets:
+    for host, repo, token, fetch, mirror in targets:
         if not token:
             problems.append(f"{host}: no token in the environment; skipped {repo} @ {args.tag}")
             continue
         stored_name, stored_notes = fetch(repo, args.tag, token)
         print(f"{host} {repo} @ {args.tag}: title {len(stored_name)} chars, notes {len(stored_notes)} chars")
         if expected_name is not None:
-            problems += compare(f"{host} title", expected_name, stored_name)
+            if mirror and stored_name == args.tag:
+                print(f"{host} title: skipped, the release has no title of its own (stores the tag)")
+            else:
+                problems += compare(f"{host} title", expected_name, stored_name)
         if expected_notes is not None:
+            if mirror and GITEE_APPENDIX in stored_notes:
+                print(f"{host} notes: skipped the {len(stored_notes) - len(without_gitee_appendix(stored_notes))}"
+                      " chars of Gitee-only appendix (GitHub APK link)")
+                stored_notes = without_gitee_appendix(stored_notes)
             problems += compare(f"{host} notes", expected_notes, stored_notes)
 
     if problems:

@@ -80,17 +80,24 @@ class ReadTextTest(unittest.TestCase):
         self.assertIn("absent.txt", str(caught.exception))
 
 
+class GiteeMirrorTest(unittest.TestCase):
+    def test_appendix_is_cut_where_gitee_adds_its_apk_link(self) -> None:
+        self.assertEqual(check.without_gitee_appendix(NOTES + check.GITEE_APPENDIX + "链接\n"), NOTES)
+        self.assertEqual(check.without_gitee_appendix(NOTES), NOTES)
+
+
 class MainTest(unittest.TestCase):
     def setUp(self) -> None:
         self.files = _TempFiles(self)
         self.title = self.files.write("title.txt", TITLE + "\n")
         self.notes = self.files.write("notes.md", NOTES.replace("\n", "\r\n"))
 
-    def run_main(self, argv: list[str], stored: tuple[str, str], token: str = "t") -> tuple[int, str, str]:
+    def run_main(self, argv: list[str], stored: tuple[str, str], token: str = "t",
+                 fetch=None) -> tuple[int, str, str]:
         stdout, stderr = io.StringIO(), io.StringIO()
         with mock.patch.object(sys, "argv", ["check_release_text.py", *argv]), \
              mock.patch.object(check, "gh_token", return_value=token), \
-             mock.patch.object(check, "github_release", return_value=stored), \
+             mock.patch.object(check, "github_release", fetch or (lambda *a: stored)), \
              contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             try:
                 check.main()
@@ -131,6 +138,42 @@ class MainTest(unittest.TestCase):
                 check.main()
         self.assertEqual(caught.exception.code, 2)
         self.assertIn("nothing to compare", stderr.getvalue())
+
+    def run_with_gitee(self, stored_gitee: tuple[str, str]) -> tuple[int, str, str]:
+        stdout, stderr = io.StringIO(), io.StringIO()
+        argv = ["check_release_text.py", "--tag", "v2.3.3-avf.1",
+                "--name-file", str(self.title), "--notes-file", str(self.notes), "--gitee"]
+        with mock.patch.object(sys, "argv", argv), \
+             mock.patch.object(check, "gh_token", return_value="t"), \
+             mock.patch.object(check, "gitee_token", return_value="t"), \
+             mock.patch.object(check, "github_release", return_value=(TITLE, NOTES)), \
+             mock.patch.object(check, "gitee_release", return_value=stored_gitee), \
+             contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            try:
+                check.main()
+            except SystemExit as e:
+                return int(e.code or 0), stdout.getvalue(), stderr.getvalue()
+        return 0, stdout.getvalue(), stderr.getvalue()
+
+    def test_gitee_untitled_release_and_appendix_are_not_failures(self) -> None:
+        code, out, err = self.run_with_gitee(
+            ("v2.3.3-avf.1", NOTES + check.GITEE_APPENDIX + "只放 GitHub 链接\n")
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("skipped, the release has no title of its own", out)
+        self.assertIn("Gitee-only appendix", out)
+
+    def test_gitee_notes_that_were_mangled_under_the_appendix_still_fail(self) -> None:
+        code, _, err = self.run_with_gitee(
+            ("v2.3.3-avf.1", NOTES.replace("同步", "??") + check.GITEE_APPENDIX + "x\n")
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("Gitee notes: differs", err)
+
+    def test_gitee_title_differs_from_the_tag_is_still_checked(self) -> None:
+        code, _, err = self.run_with_gitee((TITLE.replace("同步", "??"), NOTES))
+        self.assertEqual(code, 1)
+        self.assertIn("Gitee title: differs", err)
 
 
 if __name__ == "__main__":
