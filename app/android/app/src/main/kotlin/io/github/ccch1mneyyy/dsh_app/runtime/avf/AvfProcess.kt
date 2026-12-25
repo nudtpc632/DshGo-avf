@@ -170,7 +170,7 @@ class AvfProcess(
 
     private fun forwardHttp(cid: Int): Int {
         val fwd = VsockForwarder(cid, WEB_PORT)
-        val port = fwd.start(preferred = WEB_PORT)
+        val port = fwd.start(port = WEB_PORT)
         forwarder = fwd
         onLog("[dsh-app] forwarding 127.0.0.1:$port -> vsock cid=$cid:$WEB_PORT")
         return port

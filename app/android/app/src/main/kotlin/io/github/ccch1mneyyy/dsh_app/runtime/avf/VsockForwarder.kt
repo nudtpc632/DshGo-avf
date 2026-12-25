@@ -22,14 +22,10 @@ class VsockForwarder(private val cid: Int, private val vsockPort: Int) {
 
     val port: Int get() = server?.localPort ?: -1
 
-    /** Binds 127.0.0.1:[preferred] (falls back to a free port) and starts accepting. */
-    @Synchronized fun start(preferred: Int): Int {
+    /** Binds the fixed loopback port and starts accepting. */
+    @Synchronized fun start(port: Int): Int {
         check(!running) { "already started" }
-        val s = try {
-            ServerSocket(preferred, 16, InetAddress.getByName("127.0.0.1"))
-        } catch (_: Exception) {
-            ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
-        }
+        val s = ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
         server = s
         running = true
         thread(name = "vsock-fwd-accept", isDaemon = true) {
