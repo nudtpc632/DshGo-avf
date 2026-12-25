@@ -332,7 +332,7 @@ final agentChatDefaultsProvider = NotifierProvider.family<AgentChatDefaultsContr
 /// What the chat's model, thinking-depth and mode controls show and offer: the
 /// open session's own, or before one opens, what a new chat will start on (the
 /// new-chat defaults, among the choices the agent's last session offered).
-/// An asleep saved conversation shows its own pending/last mode rather than
+/// An asleep saved conversation shows its pending/last settings rather than
 /// borrowing new-chat defaults.
 /// [unknown]: no session of this agent has been seen, so there is nothing to
 /// offer yet for models/efforts.
@@ -356,19 +356,33 @@ final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>
   );
 });
 
-/// Picks [model] for the open session, or before one opens, for new chats
-/// (applied when the session opens).
-Future<void> pickAgentModel(WidgetRef ref, String model) {
+/// Picks [model] for the open session, or stores it for a saved chat to apply
+/// when it wakes; a fresh chat updates its new-chat default.
+Future<void> pickAgentModel(WidgetRef ref, String model) async {
   final view = ref.read(agentChatProvider);
-  if (view.started) return ref.read(agentChatProvider.notifier).setModel(model);
-  return ref.read(agentChatDefaultsProvider(view.backendId).notifier).pick(model: model);
+  if (view.started) {
+    await ref.read(agentChatProvider.notifier).setModel(model);
+    return;
+  }
+  if (view.saved != null) {
+    ref.read(agentChatProvider.notifier).setPendingModel(model);
+    return;
+  }
+  await ref.read(agentChatDefaultsProvider(view.backendId).notifier).pick(model: model);
 }
 
 /// As [pickAgentModel], for the thinking depth (null: the agent's own).
-Future<void> pickAgentEffort(WidgetRef ref, String? effort) {
+Future<void> pickAgentEffort(WidgetRef ref, String? effort) async {
   final view = ref.read(agentChatProvider);
-  if (view.started) return ref.read(agentChatProvider.notifier).setEffort(effort);
-  return ref.read(agentChatDefaultsProvider(view.backendId).notifier).pick(effort: effort);
+  if (view.started) {
+    await ref.read(agentChatProvider.notifier).setEffort(effort);
+    return;
+  }
+  if (view.saved != null) {
+    ref.read(agentChatProvider.notifier).setPendingEffort(effort);
+    return;
+  }
+  await ref.read(agentChatDefaultsProvider(view.backendId).notifier).pick(effort: effort);
 }
 
 /// Picks the permission mode: switches a live session (returning an error
