@@ -8,11 +8,17 @@
 
 - **登录提示缓存稳下来** 修 OpenAI 官方登录的提示缓存前缀不稳定的问题，同一段对话不再因为前缀漂移而反复重建缓存；网关侧的缓存命中统计同步修正，`/cost` 里的缓存数不再虚高。
 - **Skydive 握手更明确** 握手不再写死客户端版本头，改用 `User-Agent` 标明应用版本与平台；服务端拒绝（403）时提示改为「可能与客户端版本、账号权限或所在地区有关」，不再一律说成「升级套餐」。实时会话默认开启语音，任务可以留空直接开始。
+- **Skydive 后台屏** 可以搜索并选择要打开的应用，在悬浮窗里实时查看操作。小窗支持拖动、调整大小和最小化。无法显示悬浮窗时，回到 Skydive 页面也能查看预览。应用没能在后台屏打开时会给出提示。
+- **操控权限** 在 Skydive 首页统一管理五项权限。开关自动保存，下次开始实时会话时生效，停止后保留。允许操作 DSH Go 自身后，助手也能点击「停止」和「确认」。
+- **主屏和语音** 首次使用默认选择主屏并打开语音，点「开始」后就能说出任务。已有的屏幕和语音选择会保留。
 
 ### English
 
 - **Stable prompt caching** Fixed an unstable cache prefix for official OpenAI sign-in, so the same conversation no longer rebuilds its cache because the prefix drifted. Gateway cache hit accounting is corrected too, so `/cost` no longer over-reports cache reads.
 - **Clearer Skydive handshake** The handshake no longer pins a client version header and identifies the app version and platform via `User-Agent`. A 403 now says the server refused the connection and may relate to the app version, account permissions or region, instead of always blaming the plan. Live sessions default to voice on, and the task may be left empty.
+- **Skydive background screen** Search for an app and watch it run in a floating preview. Drag, resize or minimize the window. An in-page preview is available when the floating window cannot appear. Skydive now tells you if the selected app fails to open on the background screen.
+- **Control permissions** Manage all five switches on the Skydive home screen. Changes are saved for the next live session and persist after you stop. Allowing control of DSH Go lets the assistant tap Stop and Confirm in the app.
+- **Main screen and voice** New users can tap Start and speak their task. Existing screen and voice preferences are preserved.
 
 ## 2.3.2 · 2026-12-23
 
