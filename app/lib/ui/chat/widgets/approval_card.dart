@@ -68,6 +68,10 @@ class ApprovalCard extends StatefulWidget {
     this.onAllowForSession,
     this.view,
     this.onRiskRouteChanged,
+    this.titleOverride,
+    this.subject,
+    this.allowAllLabel,
+    this.confirmAllowAll = true,
   });
 
   final ApprovalRequest request;
@@ -85,6 +89,15 @@ class ApprovalCard extends StatefulWidget {
 
   /// 对应的工具调用(有的话用它的命令 / 路径做正文)。
   final ToolView? view;
+
+  /// 非工具调用的审批(如宿主侧网络访问):自定义标题、正文(等宽框)与
+  /// "本对话都允许"的位置文案;null 保持工具审批的原有表现。
+  final String? titleOverride;
+  final String? subject;
+  final String? allowAllLabel;
+
+  /// 是否在"都允许"前弹风险确认;网络访问的"始终允许"不需要对话式风险文案。
+  final bool confirmAllowAll;
 
   @override
   State<ApprovalCard> createState() => _ApprovalCardState();
@@ -109,8 +122,10 @@ class _ApprovalCardState extends State<ApprovalCard> {
     if (_busy != null || allowAll == null) return;
     Feel.tap();
     // The whole conversation stops asking: said once, then trusted.
-    if (!await confirmRisk(context, RiskNotices.allowForChat, onRouteChanged: widget.onRiskRouteChanged) || !mounted) {
-      return;
+    if (widget.confirmAllowAll) {
+      if (!await confirmRisk(context, RiskNotices.allowForChat, onRouteChanged: widget.onRiskRouteChanged) || !mounted) {
+        return;
+      }
     }
     setState(() => _busy = _ApprovalBusy.allowOnce);
     await allowAll(widget.request);
@@ -143,6 +158,8 @@ class _ApprovalCardState extends State<ApprovalCard> {
   }
 
   String get _title {
+    final override = widget.titleOverride;
+    if (override != null) return override;
     final name = widget.view?.name ?? widget.request.toolName;
     return switch (name) {
       'bash' || 'pwsh' => appL10n.chatApproveCommand,
@@ -164,7 +181,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
     final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
     final view = widget.view;
-    final code = view?.command ?? (view?.path == null ? null : view!.path);
+    final code = view?.command ?? (view?.path == null ? null : view!.path) ?? widget.subject;
     final description = view?.arg('description')?.trim();
     final reason = _reason(l10n.localeName);
     const button = Size(0, 44);
@@ -285,7 +302,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         textStyle: theme.textTheme.labelMedium?.copyWith(fontSize: 13),
                       ),
-                      child: Text(l10n.chatAllowForChat),
+                      child: Text(widget.allowAllLabel ?? l10n.chatAllowForChat),
                     ),
                   ),
                 ),

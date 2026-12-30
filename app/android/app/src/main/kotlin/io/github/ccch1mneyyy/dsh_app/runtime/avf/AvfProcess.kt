@@ -31,9 +31,11 @@ class AvfProcess(
     fun interface ReadyListener { fun onReady(source: AvfProcess, baseUrl: String, token: String) }
     fun interface ExitListener { fun onExit(source: AvfProcess, code: Int) }
 
+    private val appContext = context.applicationContext
     private val image = AvfImage(context)
-    private val vm = AvfVm(image)
+    private val vm = AvfVm(context.applicationContext, image)
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "avf-start").apply { isDaemon = true } }
+    private val probePool = Executors.newCachedThreadPool { r -> Thread(r, "avf-probe").apply { isDaemon = true } }
     private val saver = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "avf-save").apply { isDaemon = true } }
     private val stopping = AtomicBoolean(false)
     private val generation = AtomicLong(0)
@@ -105,13 +107,13 @@ class AvfProcess(
                 }
             }, "avf-exit-watch").apply { isDaemon = true }.start()
             val cid = awaitCid(gen) ?: throw IOException("VM did not report a CID")
-            onLog("[dsh-app] AVF VM up, cid=$cid")
-            val status = awaitReady(cid, gen)
+            onLog(if (cid > 0) "[dsh-app] AVF VM up, cid=$cid" else "[dsh-app] AVF VM up")
+            val status = awaitReady(gen)
             // Restore only once vm-ctl answers: right after CID the guest is
             // still booting and the vsock connect would be reset.
-            restoreState(cid)
+            restoreState()
             startEgress()
-            val httpPort = forwardHttp(cid)
+            val httpPort = forwardHttp()
             val url = "http://127.0.0.1:$httpPort"
             if (!canConnect(httpPort)) throw IOException("dsh web not reachable through forwarder")
             if (stopping.get() || gen != generation.get()) return
@@ -138,23 +140,37 @@ class AvfProcess(
             if (stopping.get() || gen != generation.get()) return null
             if (!vm.isAlive) return null
             vm.findCid()?.let { return it }
+            // Framework-launched VM: no cid is reported; vsock goes through
+            // VirtualMachine.connectVsock, so proceed without one.
+            if (vm.isFramework) return -1
             Thread.sleep(500)
         }
         return null
     }
 
-    private fun awaitReady(cid: Int, gen: Long): VmCtl.Status {
+    private fun awaitReady(gen: Long): VmCtl.Status {
         val deadline = System.currentTimeMillis() + READY_TIMEOUT_MS
         var lastError: String? = null
         while (System.currentTimeMillis() < deadline) {
             if (stopping.get() || gen != generation.get()) throw IOException("cancelled")
             if (!vm.isAlive) throw IOException("VM exited during boot")
+            // Bounded probe: connectVsock is a binder call into virtmgr and the
+            // subsequent read has no timeout on a raw vsock fd; a hung attempt
+            // must not pin awaitReady past its own deadline.
+            val fut = probePool.submit(java.util.concurrent.Callable { VmCtl.status(vm.dialer()) })
             try {
-                val status = VmCtl.status(cid)
+                val status = fut.get(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 if (status.ready && !status.token.isNullOrEmpty()) return status
                 lastError = "not ready yet"
-            } catch (t: IOException) {
-                lastError = t.message
+            } catch (e: java.util.concurrent.TimeoutException) {
+                fut.cancel(true)
+                lastError = "probe timed out after ${PROBE_TIMEOUT_MS}ms"
+                onLog("[dsh-app] vm-ctl probe: $lastError")
+            } catch (e: java.util.concurrent.ExecutionException) {
+                val c = e.cause
+                val msg = "${c?.javaClass?.simpleName}: ${c?.message}"
+                if (msg != lastError) onLog("[dsh-app] vm-ctl probe: $msg")
+                lastError = msg
             }
             Thread.sleep(1000)
         }
@@ -163,20 +179,20 @@ class AvfProcess(
 
     /** The guest has no virtio-net; its egress proxy tunnels out through here. */
     private fun startEgress() {
-        val proxy = EgressProxy(onLog)
+        val proxy = EgressProxy(appContext, onLog)
         proxy.start()
         egress = proxy
     }
 
-    private fun forwardHttp(cid: Int): Int {
-        val fwd = VsockForwarder(cid, WEB_PORT)
+    private fun forwardHttp(): Int {
+        val fwd = VsockForwarder(vm.dialer(), WEB_PORT)
         val port = fwd.start(preferred = WEB_PORT)
         forwarder = fwd
-        onLog("[dsh-app] forwarding 127.0.0.1:$port -> vsock cid=$cid:$WEB_PORT")
+        onLog("[dsh-app] forwarding 127.0.0.1:$port -> vsock guest:$WEB_PORT")
         return port
     }
 
-    private fun restoreState(cid: Int) {
+    private fun restoreState() {
         val map = HashMap<String, String>()
         prefs.getString(K_STATE, null)?.let { saved ->
             val files = JSONObject(saved)
@@ -185,7 +201,7 @@ class AvfProcess(
         map.putAll(extraRestoreFiles)
         if (map.isEmpty()) return
         try {
-            val restored = VmCtl.restore(cid, map)
+            val restored = VmCtl.restore(vm.dialer(), map)
             onLog("[dsh-app] restored $restored file(s) into the guest")
         } catch (t: Exception) {
             // Keep the snapshot so a later restart can retry; the guest starts fresh.
@@ -195,9 +211,9 @@ class AvfProcess(
 
     /** Saves DSH_HOME before teardown; best-effort (a dead guest has nothing to save). */
     private fun saveState() {
-        val cid = vm.cid.takeIf { it > 0 } ?: return
+        if (!vm.isAlive) return
         try {
-            val files = VmCtl.save(cid)
+            val files = VmCtl.save(vm.dialer())
             val obj = JSONObject()
             files.forEach { (k, v) -> obj.put(k, v) }
             val json = obj.toString()
@@ -278,6 +294,7 @@ class AvfProcess(
         private const val K_STATE = "avf_dsh_home_state"
         private const val CID_TIMEOUT_MS = 30_000L
         private const val READY_TIMEOUT_MS = 180_000L
+        private const val PROBE_TIMEOUT_MS = 5_000L
         private const val SAVE_INTERVAL_MS = 15_000L
     }
 }

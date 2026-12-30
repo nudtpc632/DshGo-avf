@@ -97,6 +97,7 @@ inputs_sha="$( {
     sha256 "$base"; sha256 "$node"; sha256sum "${extra_debs[@]}" | cut -d' ' -f1
     sha256 "$lockfile"; sha256 "$HERE/build-runtime.sh"; sha256 "$HERE/build-vm-image.sh"; sha256 "$HERE/lib/rtbuild.py"
     sha256 "$HERE/vm/init"; sha256 "$HERE/vm/vm-ctl.mjs"; sha256 "$HERE/vm/vsock-tcp-bridge.c"
+    sha256 "$HERE/avf-tls/ca.crt"
     sha256 "$HERE/../app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/phone/PhoneGuest.kt"
     (cd "$HERE" && find patches bridge boot direct session-deletion -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
   } | sha256sum | cut -c1-12 )"
@@ -152,17 +153,29 @@ fakeroot sh -c '
   cp "$4" "$2/opt/dsh-go/vsock-tcp-bridge"; chmod 0755 "$2/opt/dsh-go/vsock-tcp-bridge"
   tr -d "\r" < "$5" > "$2/opt/dsh-go/vm-ctl.mjs"; chmod 0644 "$2/opt/dsh-go/vm-ctl.mjs"
   mkdir -p "$2/opt/dsh-app/phone" "$2/var/lib/dsh-app/phone"
+  # 9P host-share mountpoint: the kernel auto-mounts the virtio-9p device at
+  # /mnt/hostshare before /init (fs_boot::mount_host_share); the ro root cannot
+  # take the mkdir itself, so the directory must ship in the image.
+  mkdir -p "$2/mnt/hostshare"
+  # virtio-fs host-share mountpoint: the kernel auto-mounts the virtio-fs
+  # device at /mnt/virtiofs before /init (fs_boot::mount_virtiofs_share), same
+  # ro-root constraint as /mnt/hostshare.
+  mkdir -p "$2/mnt/virtiofs"
   for f in relay.cjs diagnostics-policy.mjs phone.patch.yml; do
     tr -d "\r" < "$7/$f" > "$2/opt/dsh-app/phone/$f"
   done
   chmod 0644 "$2/opt/dsh-app/phone/"*
   chmod 0700 "$2/var/lib/dsh-app/phone"
+  # Egress MITM CA: the App-side egress proxy terminates TLS for allowlisted
+  # hosts to substitute credentials; its public CA cert joins the guest trust
+  # bundle (the CA key stays on the host, never in the image).
+  cat "$8" >> "$2/etc/ssl/certs/ca-certificates.crt"
   # size: unpacked bytes + 50% headroom. 25% left the ro root ~90% full after
   # ext4 metadata/journal/inode tables (~77M free of 768M); the root is read-only
   # so the slack costs image bytes only, and keeps df from alarming the agent.
   blocks=$(( ($(du -sb "$2" | cut -f1) * 3 / 2 + 4095) / 4096 ))
   mkfs.ext4 -q -F -d "$2" -b 4096 -m 0 "$6" "$blocks"
-' sh "$archive" "$staging" "$HERE/vm/init" "$VM_WORK/vsock-tcp-bridge" "$HERE/vm/vm-ctl.mjs" "$img" "$PHONE_DIR"
+' sh "$archive" "$staging" "$HERE/vm/init" "$VM_WORK/vsock-tcp-bridge" "$HERE/vm/vm-ctl.mjs" "$img" "$PHONE_DIR" "$HERE/avf-tls/ca.crt"
 
 img_sha="$(sha256 "$img")"
 img_bytes="$(stat -c %s "$img")"

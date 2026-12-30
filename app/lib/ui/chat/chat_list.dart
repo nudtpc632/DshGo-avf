@@ -25,6 +25,7 @@ import '../../state/attachments.dart' show DraftAttachment;
 import '../../state/chat_reveal.dart';
 import '../../state/chat_state.dart';
 import '../../state/connection_state.dart';
+import '../../state/egress_approval_state.dart';
 import '../../state/fork_prompt_receipt.dart' show firstOwnForkPrompt;
 import '../../companion/companion_reply.dart' show companionHasMarks, companionWithoutMarks;
 import '../../companion/companion_state.dart' show companionSessionFilterProvider;
@@ -295,6 +296,27 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
 
   Future<void> _allowAll(ApprovalRequest request) =>
       ref.read(chatProvider(widget.sessionId).notifier).allowAll(request);
+
+  /// The same ApprovalCard for every approval; a host-side network approval
+  /// (egress proxy) names its host instead of a tool call and its last button
+  /// is the persistent "始终允许".
+  Widget _approvalCard(ApprovalRequest request) {
+    final egress = ref.read(egressApprovalsProvider.notifier).byEventId(request.eventId);
+    if (egress == null) {
+      return ApprovalCard(request: request, onRespond: _respond, onAllowAll: _allowAll);
+    }
+    final l10n = context.l10n;
+    return ApprovalCard(
+      key: ValueKey(request.eventId),
+      request: request,
+      titleOverride: l10n.chatApproveNetwork(egress.host),
+      subject: egress.host,
+      onRespond: _respond,
+      onAllowAll: _allowAll,
+      allowAllLabel: l10n.chatAllowAlways,
+      confirmAllowAll: false,
+    );
+  }
 
   Future<void> _answer(UserQuestionRequest request, List<QuestionAnswer> answers) =>
       ref.read(chatProvider(widget.sessionId).notifier).answer(request, answers);
@@ -1764,7 +1786,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       ChangeCardRow(:final files) => ChangeCard(files: files, sessionId: widget.sessionId, backend: 'dsh'),
       ArtifactCardRow(:final group) => ArtifactCard(sessionId: widget.sessionId, group: group),
       CommandNoticeRow(:final notice) => CommandRow(notice: notice),
-      ApprovalRow(:final request) => ApprovalCard(request: request, onRespond: _respond, onAllowAll: _allowAll),
+      ApprovalRow(:final request) => _approvalCard(request),
       QuestionRow(:final request) => _InlineEditorReveal(
         onShow: _revealInlineEditor,
         child: QuestionCard(request: request, onAnswer: _answer, onReject: _rejectQuestion),
