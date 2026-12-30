@@ -40,6 +40,17 @@ jobs:
           # libc6-dev-arm64-cross is only a Recommends of gcc-aarch64-linux-gnu, and
           # --no-install-recommends would leave the static link to the host headers.
           sudo apt-get install -y --no-install-recommends fakeroot e2fsprogs gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+      # Variant line only: the guest kernel here is X-Kernel, built from source by
+      # runtime/xkernel/build.sh (Rust; the checkout's rust-toolchain.toml pins
+      # the version, rustup installs it on first use). rust-objcopy comes from
+      # cargo-binutils.
+      - name: Install the X-Kernel Rust toolchain
+        run: |
+          command -v rustup >/dev/null || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          . "$HOME/.cargo/env"
+          rustup component add llvm-tools-preview
+          command -v rust-objcopy >/dev/null || cargo install --locked cargo-binutils
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       # Same download cache as runtime.yml: every input is hash-checked on use.
       - name: Restore the download cache
         id: cache

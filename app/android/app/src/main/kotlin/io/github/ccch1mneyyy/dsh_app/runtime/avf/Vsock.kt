@@ -1,5 +1,6 @@
 package io.github.ccch1mneyyy.dsh_app.runtime.avf
 
+import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
 import java.io.Closeable
@@ -131,5 +132,33 @@ class VsockConnection internal constructor(private val fd: Int) : Closeable {
         if (closed) return
         closed = true
         Vsock.close(fd)
+    }
+}
+/** A connected channel to one guest vsock port (cid-based AF_VSOCK or framework VM connectVsock). */
+interface VsockChannel : Closeable {
+    val input: InputStream
+    val output: OutputStream
+}
+
+/** Opens a connection to a guest vsock [port]. */
+fun interface VsockDialer {
+    fun connect(port: Int): VsockChannel
+}
+
+class CidChannel(private val conn: VsockConnection) : VsockChannel {
+    override val input: InputStream get() = conn.input
+    override val output: OutputStream get() = conn.output
+    override fun close() = conn.close()
+}
+
+/** Channel over a ParcelFileDescriptor returned by VirtualMachine.connectVsock(port). */
+class PfdChannel(private val pfd: ParcelFileDescriptor) : VsockChannel {
+    override val input: InputStream = java.io.FileInputStream(pfd.fileDescriptor)
+    override val output: OutputStream = java.io.FileOutputStream(pfd.fileDescriptor)
+    override fun close() {
+        // The pfd owns the fd; closing it closes the connection. Closing the
+        // File*Stream wrappers too would close the same fd again and risk
+        // hitting an fd that has been reused by another thread.
+        runCatching { pfd.close() }
     }
 }

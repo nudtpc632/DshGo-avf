@@ -339,6 +339,14 @@
   "chatApproveEdit": "允许修改这个文件？",
   "chatApproveWebpage": "允许打开这个网页？",
   "chatApproveSearch": "允许联网搜索？",
+  "chatApproveNetwork": "允许访问 {host}？",
+  "@chatApproveNetwork": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
   "chatApproveTool": "允许使用「{name}」？",
   "@chatApproveTool": {
     "placeholders": {
@@ -349,6 +357,7 @@
   },
   "chatDecline": "拒绝",
   "chatAllowOnce": "允许本次",
+  "chatAllowAlways": "始终允许",
   "chatAllowSimilar": "允许此类",
   "chatAllowSimilarRule": "允许此类 · {rule}",
   "@chatAllowSimilarRule": {

@@ -200,7 +200,7 @@ android {
     androidResources {
         // ext4: AvfImage.install reads the VM image's length via assets.openFd(),
         // which only works on uncompressed assets.
-        noCompress += listOf("gz", "xz", "zst", "tar", "ext4")
+        noCompress += listOf("gz", "xz", "zst", "tar", "ext4", "bin")
     }
 
     signingConfigs {
@@ -283,6 +283,10 @@ dependencies {
     // next round before the seam, so a video wallpaper loops without a pause; MediaPlayer's didn't.
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("io.github.webrtc-sdk:android:150.7871.04")
+    // Compile-time stubs for android.system.virtualmachine (framework-virtualization.jar on the
+    // device boot classpath at runtime). Lets AvfVm use VirtualMachineManager + addSharedPath
+    // without vendoring the framework jar.
+    compileOnly(files("libs/vmframework-stubs.jar"))
 }
 
 if (variantSuffix.isNotEmpty()) {

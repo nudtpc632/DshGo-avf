@@ -34,9 +34,15 @@ VM_OUT="${VM_OUT:-$HERE/out-vm}"
 VM_WORK="$WORK/vm-$ABI"
 VM_PORT="${VM_PORT:-3080}"        # dsh web loopback port == vsock port
 VM_CTL_PORT=3081                  # vsock control port (guest TCP 13081)
-VM_MEMORY_MIB="${VM_MEMORY_MIB:-3072}"
-GUEST_KERNEL_DEVICE="${GUEST_KERNEL_DEVICE:-/data/local/tmp/guest_kernel}"
+VM_MEMORY_MIB="${VM_MEMORY_MIB:-2048}"
+# xkernel variant: the guest kernel ships in the APK (X-Kernel), not the device APEX.
+# X-Kernel's DMA streaming pool needs pages below 4 GiB; AVF RAM base is 2 GiB,
+# so 3072 MiB ends at 5 GiB and boot panics in dma_alloc (No block device found!).
+GUEST_KERNEL_DEVICE="${GUEST_KERNEL_DEVICE:-/data/local/tmp/kernel.bin}"
 VM_ROOTFS_DEVICE="${VM_ROOTFS_DEVICE:-/data/local/tmp/rootfs-vm-$ABI.ext4}"
+# X-Kernel: ns16550 console (no virtio-console), one raw root disk (no GPT),
+# init=/init handed to the rootfs PID 1 (runtime/xkernel/patches/0001).
+VM_PARAMS="console=ttyS0 root=/dev/vda ro rootwait init=/init maxcpus=2"
 # VM guest packages: no git (plugin installs are not supported in the VM yet);
 # busybox-static provides the init shell/applets (no devtmpfs in the guest kernel).
 UBUNTU_EXTRA="tzdata ca-certificates busybox-static"
@@ -47,7 +53,16 @@ for tool in fakeroot mkfs.ext4 aarch64-linux-gnu-gcc; do
 done
 
 mkdir -p "$CACHE" "$VM_WORK" "$VM_OUT"
-log "=== VM image $ABI ==="
+log "=== VM image $ABI (xkernel variant) ==="
+
+# Guest kernel: built from the pinned X-Kernel commit; the same binary is
+# installed by AvfImage from assets/runtime-avf/kernel.bin.
+kernel_dir="$VM_WORK/kernel"
+log "building X-Kernel guest kernel"
+bash "$HERE/xkernel/build.sh" --out "$kernel_dir"
+kernel_commit="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$kernel_dir/kernel.json")"
+kernel_sha="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$kernel_dir/kernel.json")"
+kernel_bytes="$(stat -c %s "$kernel_dir/kernel.bin")"
 
 base="$(ubuntu_base arm64)"
 node="$(node_dist arm64)"
@@ -82,6 +97,7 @@ inputs_sha="$( {
     sha256 "$base"; sha256 "$node"; sha256sum "${extra_debs[@]}" | cut -d' ' -f1
     sha256 "$lockfile"; sha256 "$HERE/build-runtime.sh"; sha256 "$HERE/build-vm-image.sh"; sha256 "$HERE/lib/rtbuild.py"
     sha256 "$HERE/vm/init"; sha256 "$HERE/vm/vm-ctl.mjs"; sha256 "$HERE/vm/vsock-tcp-bridge.c"
+    sha256 "$HERE/avf-tls/ca.crt"
     sha256 "$HERE/../app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/phone/PhoneGuest.kt"
     (cd "$HERE" && find patches bridge boot direct session-deletion -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
   } | sha256sum | cut -c1-12 )"
@@ -137,29 +153,42 @@ fakeroot sh -c '
   cp "$4" "$2/opt/dsh-go/vsock-tcp-bridge"; chmod 0755 "$2/opt/dsh-go/vsock-tcp-bridge"
   tr -d "\r" < "$5" > "$2/opt/dsh-go/vm-ctl.mjs"; chmod 0644 "$2/opt/dsh-go/vm-ctl.mjs"
   mkdir -p "$2/opt/dsh-app/phone" "$2/var/lib/dsh-app/phone"
+  # 9P host-share mountpoint: the kernel auto-mounts the virtio-9p device at
+  # /mnt/hostshare before /init (fs_boot::mount_host_share); the ro root cannot
+  # take the mkdir itself, so the directory must ship in the image.
+  mkdir -p "$2/mnt/hostshare"
+  # virtio-fs host-share mountpoint: the kernel auto-mounts the virtio-fs
+  # device at /mnt/virtiofs before /init (fs_boot::mount_virtiofs_share), same
+  # ro-root constraint as /mnt/hostshare.
+  mkdir -p "$2/mnt/virtiofs"
   for f in relay.cjs diagnostics-policy.mjs phone.patch.yml; do
     tr -d "\r" < "$7/$f" > "$2/opt/dsh-app/phone/$f"
   done
   chmod 0644 "$2/opt/dsh-app/phone/"*
   chmod 0700 "$2/var/lib/dsh-app/phone"
+  # Egress MITM CA: the App-side egress proxy terminates TLS for allowlisted
+  # hosts to substitute credentials; its public CA cert joins the guest trust
+  # bundle (the CA key stays on the host, never in the image).
+  cat "$8" >> "$2/etc/ssl/certs/ca-certificates.crt"
   # size: unpacked bytes + 50% headroom. 25% left the ro root ~90% full after
   # ext4 metadata/journal/inode tables (~77M free of 768M); the root is read-only
   # so the slack costs image bytes only, and keeps df from alarming the agent.
   blocks=$(( ($(du -sb "$2" | cut -f1) * 3 / 2 + 4095) / 4096 ))
   mkfs.ext4 -q -F -d "$2" -b 4096 -m 0 "$6" "$blocks"
-' sh "$archive" "$staging" "$HERE/vm/init" "$VM_WORK/vsock-tcp-bridge" "$HERE/vm/vm-ctl.mjs" "$img" "$PHONE_DIR"
+' sh "$archive" "$staging" "$HERE/vm/init" "$VM_WORK/vsock-tcp-bridge" "$HERE/vm/vm-ctl.mjs" "$img" "$PHONE_DIR" "$HERE/avf-tls/ca.crt"
 
 img_sha="$(sha256 "$img")"
 img_bytes="$(stat -c %s "$img")"
-python3 -I - "$VM_OUT/vm-config.json" "$GUEST_KERNEL_DEVICE" "$VM_ROOTFS_DEVICE" "$VM_MEMORY_MIB" <<'PYEOF'
+python3 -I - "$VM_OUT/vm-config.json" "$GUEST_KERNEL_DEVICE" "$VM_ROOTFS_DEVICE" "$VM_MEMORY_MIB" "$VM_PARAMS" <<'PYEOF'
 import json, sys
-out, kernel, rootfs, mem = sys.argv[1:5]
+out, kernel, rootfs, mem, params = sys.argv[1:6]
 cfg = {
     "kernel": kernel,
-    "params": "earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init maxcpus=2",
+    "params": params,
     "memory_mib": int(mem),
     "platform_version": "1.0",
-    "disks": [{"partitions": [{"label": "rootfs", "path": rootfs}], "writable": False}],
+    # X-Kernel attaches the ext4 as a raw image disk (no GPT parser).
+    "disks": [{"image": rootfs, "writable": False}],
 }
 json.dump(cfg, open(out, "w"), indent=2)
 print("wrote " + out)
@@ -185,9 +214,11 @@ m = {
     "ubuntuVersion": "$UBUNTU_VERSION",
     "dshPatches": $(cat "$VM_WORK/dsh-patches.json"),
     "dshGoBridge": {"version": "$bridge_version", "path": "/opt/dsh-go/dsh-go-bridge"},
+    "kernel": {"file": "kernel.bin", "sha256": "$kernel_sha", "bytes": $kernel_bytes,
+               "project": "openkylin/x-kernel", "commit": "$kernel_commit"},
     "boot": {
         "kernel": "$GUEST_KERNEL_DEVICE",
-        "params": "earlycon=uart8250,mmio,0x3f8 console=hvc0 root=/dev/vda1 ro rootwait init=/init maxcpus=2",
+        "params": "$VM_PARAMS",
         "memoryMib": $VM_MEMORY_MIB,
         "rootWritable": False,
         "writableTmpfs": ["/tmp", "/dev", "/dev/shm", "/root/.dsh", "/root/workspace"],
@@ -221,8 +252,9 @@ PYEOF
 # (androidResources.noCompress) so assets.openFd() can report its length.
 mkdir -p "$VM_OUT/assets/runtime-avf"
 cp -f "$img" "$VM_OUT/assets/runtime-avf/$(basename "$img")"
+cp -f "$kernel_dir/kernel.bin" "$VM_OUT/assets/runtime-avf/kernel.bin"
 cp -f "$VM_OUT/vm-manifest.json" "$VM_OUT/assets/runtime-avf/vm-manifest.json"
 
-log "VM image done: $img ($(du -h "$img" | cut -f1)), version $runtime_version"
-log "push to device: adb push $img $VM_ROOTFS_DEVICE && adb push $VM_OUT/vm-config.json /data/local/tmp/"
+log "VM image done: $img ($(du -h "$img" | cut -f1)) + kernel.bin ($kernel_bytes B), version $runtime_version"
+log "push to device: adb push $img $VM_ROOTFS_DEVICE && adb push $kernel_dir/kernel.bin $GUEST_KERNEL_DEVICE && adb push $VM_OUT/vm-config.json /data/local/tmp/"
 log "run: adb shell 'cd /data/local/tmp && vm run --name dsh-go -m $VM_MEMORY_MIB --debug full --console /data/local/tmp/vm-console.log vm-config.json'"

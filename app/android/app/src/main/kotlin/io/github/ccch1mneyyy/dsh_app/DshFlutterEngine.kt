@@ -11,6 +11,7 @@ import io.github.ccch1mneyyy.dsh_app.notify.NotifyPlugin
 import io.github.ccch1mneyyy.dsh_app.phone.PhonePlugin
 import io.github.ccch1mneyyy.dsh_app.remote.RemoteBackgroundService
 import io.github.ccch1mneyyy.dsh_app.runtime.RuntimePlugin
+import io.github.ccch1mneyyy.dsh_app.runtime.avf.EgressPlugin
 import io.github.ccch1mneyyy.dsh_app.share.SharePlugin
 import io.github.ccch1mneyyy.dsh_app.shortcuts.ShortcutsPlugin
 import io.github.ccch1mneyyy.dsh_app.update.UpdatePlugin
@@ -28,6 +29,7 @@ object DshFlutterEngine {
         return FlutterEngine(appContext).also { engine ->
             val runtime = RuntimePlugin()
             engine.plugins.add(runtime)
+            engine.plugins.add(EgressPlugin())
             engine.plugins.add(PhonePlugin())
             engine.plugins.add(io.github.ccch1mneyyy.dsh_app.root.RootPlugin())
             engine.plugins.add(io.github.ccch1mneyyy.dsh_app.phone.skydive.SkydivePlugin())

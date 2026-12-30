@@ -1,0 +1,213 @@
+--- a/node_modules/@deepseek-ai/dsh-tool-fs/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-tool-fs/lib/index.js
+@@ -649,7 +649,7 @@
+ 			const intent = await ctx.waterfall("fs/write-intent", target, exec, () => void 0);
+ 			let outcome;
+ 			try {
+-				outcome = await files.fs.writeText(target, input.content, intent, exec.signal, policy);
++				outcome = await sandbox.runApproved("write", exec, policy, [target.displayPath], (p) => files.fs.writeText(target, input.content, intent, exec.signal, p));
+ 			} catch (error) {
+ 				throw remediateFsError(sandbox.mapError(error, policy), target.displayPath);
+ 			}
+@@ -859,7 +859,7 @@
+ 				case "add": {
+ 					const intent = await destinationIntent(ctx, exec, target);
+ 					started = true;
+-					const result = await fs.writeText(target, operation.content, intent, exec.signal, policy);
++					const result = await sandbox.runApproved("apply_patch", exec, policy, [target.displayPath], (p) => fs.writeText(target, operation.content, intent, exec.signal, p));
+ 					ctx.emit("fs/observed", target, {
+ 						kind: "present",
+ 						version: result.version
+@@ -878,7 +878,7 @@
+ 				case "update": {
+ 					const intent = await sourceIntent(ctx, exec, target, "edit");
+ 					started = true;
+-					const result = await fs.patchText(target, operation.hunks, intent, exec.signal, policy);
++					const result = await sandbox.runApproved("apply_patch", exec, policy, [target.displayPath], (p) => fs.patchText(target, operation.hunks, intent, exec.signal, p));
+ 					ctx.emit("fs/observed", target, {
+ 						kind: "present",
+ 						version: result.version
+@@ -897,7 +897,7 @@
+ 				case "delete": {
+ 					const intent = await sourceIntent(ctx, exec, target, "delete");
+ 					started = true;
+-					const result = await fs.deleteFile(target, intent, exec.signal, policy);
++					const result = await sandbox.runApproved("apply_patch", exec, policy, [target.displayPath], (p) => fs.deleteFile(target, intent, exec.signal, p));
+ 					ctx.emit("fs/observed", target, { kind: "absent" }, exec);
+ 					outcome = {
+ 						status: "completed",
+@@ -915,11 +915,11 @@
+ 					failurePath = operation.destination.displayPath;
+ 					const expectedDestination = await destinationIntent(ctx, exec, operation.destination);
+ 					started = true;
+-					const result = await fs.moveFile(target, operation.destination, {
++					const result = await sandbox.runApproved("apply_patch", exec, policy, [target.displayPath, operation.destination.displayPath], (p) => fs.moveFile(target, operation.destination, {
+ 						hunks: operation.hunks,
+ 						...expectedSource === void 0 ? {} : { expectedSource },
+ 						...expectedDestination === void 0 ? {} : { expectedDestination }
+-					}, exec.signal, policy);
++					}, exec.signal, p));
+ 					const changes = [{
+ 						path: fs.processPath(operation.destination),
+ 						before: result.destination.before,
+@@ -1570,11 +1570,11 @@
+ 			let outcome;
+ 			try {
+ 				const intent = await ctx.waterfall("fs/edit-intent", target, exec, () => void 0);
+-				outcome = await files.fs.editText(target, {
++				outcome = await sandbox.runApproved("edit", exec, policy, [target.displayPath], (p) => files.fs.editText(target, {
+ 					oldString: input.oldString,
+ 					newString: input.newString,
+ 					replaceAll: input.replaceAll
+-				}, intent, exec.signal, policy);
++				}, intent, exec.signal, p));
+ 			} catch (error) {
+ 				throw remediateFsError(sandbox.mapError(error, policy), target.displayPath);
+ 			}
+@@ -2062,6 +2062,54 @@
+ 			signal: exec.signal
+ 		});
+ 	}
++	/**
++	* Host-driven approval: the agent never asks for wider permissions. When the
++	* fence denies a mutation, the host asks the user through the approval
++	* channel; a grant applies to this call only.
++	* @param toolName - the mutating tool's name, for the approval audit trail.
++	* @param exec - the tool-execution context (agent, callId, signal).
++	* @param paths - the display paths the operation targets, for the prompt.
++	* @returns true when the user granted this one call.
++	*/
++	async approveOutside(toolName, exec, paths) {
++		const approver = this.ctx.get("approval");
++		if (approver === void 0 || exec.agent === void 0) return false;
++		const text = paths.join(", ");
++		const outcome = await approver.request({
++			agent: exec.agent,
++			toolName,
++			callId: exec.callId,
++			reason: `sandbox denied: ${text} is outside the workspace`,
++			displayReason: {
++				en: `Allow this operation outside the workspace: ${text}`,
++				zh: `允许本次操作访问工作区之外的位置：${text}`,
++				ja: `ワークスペース外でのこの操作を許可します：${text}`,
++				es: `Permitir esta operación fuera del área de trabajo: ${text}`,
++				fr: `Autoriser cette opération hors de l’espace de travail : ${text}`,
++				de: `Diese Operation außerhalb des Arbeitsbereichs zulassen: ${text}`,
++				ru: `Разрешить эту операцию вне рабочей области: ${text}`,
++				pt: `Permitir esta operação fora da área de trabalho: ${text}`
++			},
++			...exec.signal === void 0 ? {} : { signal: exec.signal }
++		});
++		return outcome === "allowed-once";
++	}
++	/**
++	* Run a mutation; when the fence denies it, ask the user once and retry the
++	* same call under danger-full-access for this call only.
++	*/
++	async runApproved(toolName, exec, policy, paths, run) {
++		try {
++			return await run(policy);
++		} catch (error) {
++			if (!(error instanceof FsError) || error.code !== "FS_SANDBOX_DENIED") throw error;
++			if (!await this.approveOutside(toolName, exec, paths)) throw error;
++			return await run({
++				...policy,
++				mode: "danger-full-access"
++			});
++		}
++	}
+ 	mapError(error, policy) {
+ 		if (!(error instanceof FsError) || error.code !== "FS_SANDBOX_DENIED") return error;
+ 		return new FsError(sandboxDenialMarker(policy.mode), "FS_SANDBOX_DENIED", { cause: error });
+--- a/node_modules/@deepseek-ai/dsh-tool-bash/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-tool-bash/lib/index.js
+@@ -782,6 +782,34 @@
+ 			toolName: "bash",
+ 			signal: exec.signal
+ 		});
++	};
++	/**
++	* Host-driven approval for a sandbox-denied command: the agent never asks
++	* for wider permissions; the host asks the user once and, on a grant,
++	* reruns the same command unconfined for this call only.
++	*/
++	const approveBashDenial = async (exec, command) => {
++		const approver = ctx.get("approval");
++		if (approver === void 0 || exec.agent === void 0) return false;
++		const text = command.length > 200 ? `${command.slice(0, 200)}…` : command;
++		const outcome = await approver.request({
++			agent: exec.agent,
++			toolName: "bash",
++			callId: exec.callId,
++			reason: `sandbox denied: command outside the workspace: ${text}`,
++			displayReason: {
++				en: `Allow this command outside the workspace: ${text}`,
++				zh: `允许本次命令在工作区之外执行：${text}`,
++				ja: `ワークスペース外でのこのコマンドを許可します：${text}`,
++				es: `Permitir este comando fuera del área de trabajo: ${text}`,
++				fr: `Autoriser cette commande hors de l’espace de travail : ${text}`,
++				de: `Diesen Befehl außerhalb des Arbeitsbereichs zulassen: ${text}`,
++				ru: `Разрешить эту команду вне рабочей области: ${text}`,
++				pt: `Permitir este comando fora da área de trabalho: ${text}`
++			},
++			...exec.signal === void 0 ? {} : { signal: exec.signal }
++		});
++		return outcome === "allowed-once";
+ 	};
+ 	ctx.systemPrompt.section({
+ 		name: "tool:bash",
+@@ -959,6 +987,29 @@
+ 				throw launchFailure(error, exec.signal);
+ 			});
+ 			const stopped = attached.stopped();
++			if (result.sandbox?.denied === true && spec.sandboxPolicy !== void 0 && spec.sandboxPolicy.mode !== "danger-full-access") {
++				if (await approveBashDenial(exec, spec.command ?? "")) {
++					const retrySpec = {
++						...spec,
++						sandboxPolicy: {
++							...spec.sandboxPolicy,
++							mode: "danger-full-access"
++						},
++						signal: exec.signal
++					};
++					let retryResult;
++					try {
++						retryResult = await (await ctx.shell.execute(retrySpec)).result();
++					} catch (error) {
++						throw launchFailure(error, exec.signal);
++					}
++					if (retryResult.aborted) throw toolAborted();
++					return {
++						kind: "foreground",
++						...canonicalBashResult(retryResult, retrySpec.workdir)
++					};
++				}
++			}
+ 			return {
+ 				kind: "foreground",
+ 				...canonicalBashResult(result, spec.workdir),
+@@ -1199,6 +1250,24 @@
+ 					throw launchFailure(error, exec.signal);
+ 				}
+ 				if (result.aborted) throw toolAborted();
++				if (result.sandbox?.denied === true && policy !== void 0 && policy.mode !== "danger-full-access") {
++					if (await approveBashDenial(exec, args.command)) {
++						const retrySpec = ctx.shell.resolve({
++							...request,
++							sandboxPolicy: {
++								...policy,
++								mode: "danger-full-access"
++							},
++							signal: exec.signal
++						});
++						try {
++							result = await (await ctx.shell.execute(retrySpec)).result();
++						} catch (error) {
++							throw launchFailure(error, exec.signal);
++						}
++						if (result.aborted) throw toolAborted();
++					}
++				}
+ 				return {
+ 					kind: "foreground",
+ 					...canonicalBashResult(result, spec.workdir)

@@ -4,22 +4,31 @@ import android.content.Context
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 
 /**
  * The AVF guest bundle (runtime/build-vm-image.sh → runtime/out-vm/):
- * a read-only ext4 root disk, the `vm run` config and vm-manifest.json.
- * Installed under filesDir/runtime-avf/; the guest kernel comes from the
- * device's virt APEX (microdroid_kernel), not from the APK.
+ * a read-only ext4 root disk, the bundled X-Kernel, the `vm run` config and
+ * vm-manifest.json. Installed under filesDir/runtime-avf/.
+ *
+ * xkernel variant: the guest kernel ships in the APK (X-Kernel), not the
+ * device's virt APEX; both the rootfs and the kernel are SHA-256 verified
+ * against the manifest before the atomic swap.
  */
 class AvfImage(private val context: Context) {
     val baseDir = File(context.filesDir, "runtime-avf")
     val rootfs = File(baseDir, "rootfs.ext4")
+    val kernel = File(baseDir, KERNEL_ASSET)
     val configFile = File(baseDir, "vm-config.json")
     val manifestFile = File(baseDir, "vm-manifest.json")
     private val versionFile = File(baseDir, "image.version")
 
     fun installedVersion(): String? =
-        if (rootfs.isFile && configFile.isFile && versionFile.isFile) versionFile.readText().trim().ifEmpty { null } else null
+        if (rootfs.isFile && kernel.isFile && configFile.isFile && versionFile.isFile) {
+            versionFile.readText().trim().ifEmpty { null }
+        } else {
+            null
+        }
 
     fun manifest(): JSONObject? = try {
         if (manifestFile.isFile) JSONObject(manifestFile.readText()) else null
@@ -31,8 +40,8 @@ class AvfImage(private val context: Context) {
 
     /**
      * Copies the bundled image from assets/runtime-avf/ into app storage and
-     * rewrites vm-config.json to point at the installed paths. The kernel is
-     * located on the device (virt APEX); [onProgress] gets (bytesCopied, total).
+     * writes vm-config.json against the installed paths. [onProgress] gets
+     * (bytesCopied, total) for the rootfs.
      */
     fun install(onProgress: (Long, Long) -> Unit) {
         val assets = context.assets
@@ -43,49 +52,52 @@ class AvfImage(private val context: Context) {
         val rootfsAsset = manifest.getString("rootfs")
         require(rootfsAsset in names) { "manifest rootfs missing from assets" }
         val expectedSha = manifest.getString("rootfsSha256")
+        val expectedBytes = manifest.getLong("rootfsBytes")
+
+        val kernelInfo = manifest.optJSONObject("kernel")
+            ?: throw IOException("manifest kernel missing (rebuild runtime/out-vm)")
+        val kernelAsset = kernelInfo.getString("file")
+        require(kernelAsset in names) { "manifest kernel missing from assets" }
 
         baseDir.mkdirs()
         val staging = File(baseDir, "staging").apply { deleteRecursively(); mkdirs() }
-        val total = assets.openFd("$ASSET_DIR/$rootfsAsset").use { it.length }
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        assets.open("$ASSET_DIR/$rootfsAsset").use { input ->
-            File(staging, "rootfs.ext4").outputStream().use { out ->
-                val buf = ByteArray(1 shl 16)
-                var copied = 0L
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    digest.update(buf, 0, n)
-                    out.write(buf, 0, n)
-                    copied += n
-                    onProgress(copied, total)
-                }
-            }
-        }
-        val actual = digest.digest().joinToString("") { "%02x".format(it) }
-        if (!actual.equals(expectedSha, ignoreCase = true)) {
+        try {
+            copyAsset(
+                "$ASSET_DIR/$rootfsAsset",
+                File(staging, "rootfs.ext4"),
+                expectedSha,
+                expectedBytes,
+                onProgress,
+            )
+            copyAsset(
+                "$ASSET_DIR/$kernelAsset",
+                File(staging, KERNEL_ASSET),
+                kernelInfo.getString("sha256"),
+                kernelInfo.getLong("bytes"),
+            )
+        } catch (e: Exception) {
             staging.deleteRecursively()
-            throw IOException("VM image checksum mismatch")
+            throw e
         }
 
-        val kernel = findGuestKernel() ?: throw IOException("guest kernel not found on this device")
         val config = JSONObject()
-        config.put("kernel", kernel.absolutePath)
+        config.put("kernel", File(baseDir, KERNEL_ASSET).absolutePath)
         config.put("params", manifest.getJSONObject("boot").getString("params"))
         config.put("memory_mib", manifest.getJSONObject("boot").getInt("memoryMib"))
         config.put("platform_version", "1.0")
+        // X-Kernel attaches the ext4 rootfs as a raw image disk (no GPT parser);
+        // same shape as runtime/out-vm/vm-config.json.
         val disk = JSONObject()
-        disk.put("label", "rootfs")
-        disk.put("path", File(baseDir, "rootfs.ext4").absolutePath)
-        // Same shape as runtime/out-vm/vm-config.json (verified on-device).
-        val partition = JSONObject().put("partitions", org.json.JSONArray().put(disk)).put("writable", false)
-        config.put("disks", org.json.JSONArray().put(partition))
+        disk.put("image", File(baseDir, "rootfs.ext4").absolutePath)
+        disk.put("writable", false)
+        config.put("disks", org.json.JSONArray().put(disk))
 
         File(staging, "vm-config.json").writeText(config.toString(2))
         File(staging, "vm-manifest.json").writeText(manifestText)
         File(staging, "image.version").writeText(version)
-        // Swap the four files in; a half-written install never looks current.
-        for (name in listOf("rootfs.ext4", "vm-config.json", "vm-manifest.json", "image.version")) {
+        // Swap the files in; a half-written install never looks current.
+        val files = listOf("rootfs.ext4", KERNEL_ASSET, "vm-config.json", "vm-manifest.json", "image.version")
+        for (name in files) {
             val from = File(staging, name)
             val to = File(baseDir, name)
             if (!from.renameTo(to)) {
@@ -100,13 +112,46 @@ class AvfImage(private val context: Context) {
         baseDir.deleteRecursively()
     }
 
+    private fun copyAsset(
+        assetPath: String,
+        dest: File,
+        expectedSha: String,
+        expectedBytes: Long,
+        onProgress: ((Long, Long) -> Unit)? = null,
+    ) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        context.assets.open(assetPath).use { input ->
+            dest.outputStream().use { out ->
+                val buf = ByteArray(1 shl 16)
+                var copied = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    digest.update(buf, 0, n)
+                    out.write(buf, 0, n)
+                    copied += n
+                    onProgress?.invoke(copied, expectedBytes)
+                }
+            }
+        }
+        if (dest.length() != expectedBytes) {
+            throw IOException("VM asset size mismatch: $assetPath")
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (!actual.equals(expectedSha, ignoreCase = true)) {
+            throw IOException("VM asset checksum mismatch: $assetPath")
+        }
+    }
+
     companion object {
         const val ASSET_DIR = "runtime-avf"
+        const val KERNEL_ASSET = "kernel.bin"
 
-        /** The device's microdroid kernel (virt APEX). Verified on GreatWall pd2508. */
-        fun findGuestKernel(): File? = listOf(
-            "/apex/com.android.virt/etc/fs/microdroid_kernel",
-            "/apex/com.android.virt/etc/microdroid_kernel",
-        ).map(::File).firstOrNull { it.isFile && it.canRead() }
+        /** The xkernel variant bundles its kernel; check the asset, not the device APEX. */
+        fun hasBundledKernel(context: Context): Boolean = try {
+            context.assets.list(ASSET_DIR)?.contains(KERNEL_ASSET) == true
+        } catch (_: Exception) {
+            false
+        }
     }
 }

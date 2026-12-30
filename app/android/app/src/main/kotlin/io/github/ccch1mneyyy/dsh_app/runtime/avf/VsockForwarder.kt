@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
  * keeps reading the response until the guest closes; only a full close ends the
  * connection. The guest servers close after responding, so no SHUT_WR is needed.
  */
-class VsockForwarder(private val cid: Int, private val vsockPort: Int) {
+class VsockForwarder(private val dial: VsockDialer, private val vsockPort: Int) {
     @Volatile private var server: ServerSocket? = null
     @Volatile private var running = false
 
@@ -49,7 +49,7 @@ class VsockForwarder(private val cid: Int, private val vsockPort: Int) {
 
     private fun serve(client: Socket) {
         val guest = try {
-            Vsock.connect(cid, vsockPort)
+            dial.connect(vsockPort)
         } catch (_: IOException) {
             try { client.close() } catch (_: Exception) {}
             return

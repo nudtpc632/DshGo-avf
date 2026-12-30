@@ -12,8 +12,8 @@ import java.nio.charset.StandardCharsets
 object VmCtl {
     data class Status(val ready: Boolean, val token: String?, val baseUrl: String?)
 
-    fun status(cid: Int, port: Int = CTL_PORT): Status {
-        val resp = request(cid, port, JSONObject().put("cmd", "status"))
+    fun status(dial: VsockDialer, port: Int = CTL_PORT): Status {
+        val resp = request(dial, port, JSONObject().put("cmd", "status"))
         if (!resp.optBoolean("ok")) throw IOException("vm-ctl status failed: ${resp.optString("error")}")
         return Status(
             ready = resp.optBoolean("ready"),
@@ -23,8 +23,8 @@ object VmCtl {
     }
 
     /** DSH_HOME regular files as base64, keyed by relative path. */
-    fun save(cid: Int, port: Int = CTL_PORT): Map<String, String> {
-        val resp = request(cid, port, JSONObject().put("cmd", "save"))
+    fun save(dial: VsockDialer, port: Int = CTL_PORT): Map<String, String> {
+        val resp = request(dial, port, JSONObject().put("cmd", "save"))
         if (!resp.optBoolean("ok")) throw IOException("vm-ctl save failed: ${resp.optString("error")}")
         val files = resp.getJSONObject("files")
         return files.keys().asSequence().associateWith { files.getString(it) }
@@ -36,7 +36,7 @@ object VmCtl {
      * silently lost the restore ("empty response"). Each batch stays under
      * the line limit; a single file too large for one line fails loudly.
      */
-    fun restore(cid: Int, files: Map<String, String>, port: Int = CTL_PORT): Int {
+    fun restore(dial: VsockDialer, files: Map<String, String>, port: Int = CTL_PORT): Int {
         var restored = 0
         var batch = LinkedHashMap<String, String>()
         var batchBytes = 0
@@ -44,7 +44,7 @@ object VmCtl {
             if (batch.isEmpty()) return
             val payload = JSONObject()
             batch.forEach { (k, v) -> payload.put(k, v) }
-            val resp = request(cid, port, JSONObject().put("cmd", "restore").put("files", payload))
+            val resp = request(dial, port, JSONObject().put("cmd", "restore").put("files", payload))
             if (!resp.optBoolean("ok")) throw IOException("vm-ctl restore failed: ${resp.optString("error")}")
             restored += resp.optInt("restored")
             batch = LinkedHashMap()
@@ -67,12 +67,22 @@ object VmCtl {
     /** Under the guest's 1 MB request-line ceiling, with headroom for the envelope. */
     private const val MAX_REQUEST_LINE_BYTES = 768 * 1024
 
-    private fun request(cid: Int, port: Int, body: JSONObject): JSONObject {
-        Vsock.connect(cid, port).use { conn ->
+    private fun request(dial: VsockDialer, port: Int, body: JSONObject): JSONObject {
+        dial.connect(port).use { conn ->
             conn.output.write((body.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
             conn.output.flush()
             // Read to EOF: the guest closes after responding. No SHUT_WR.
-            val text = conn.input.readBytes().toString(StandardCharsets.UTF_8).trim()
+            // Not readBytes(): it calls available() first, and FileInputStream
+            // .available() on an AF_VSOCK fd (ioctl FIONREAD) fails with
+            // EOPNOTSUPP on this kernel.
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = conn.input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+            val text = out.toString("UTF-8").trim()
             if (text.isEmpty()) throw IOException("vm-ctl: empty response")
             return JSONObject(text.lineSequence().first())
         }

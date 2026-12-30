@@ -15,6 +15,7 @@ import '../usage/usage_stats.dart';
 import 'attachments.dart';
 import 'chat_error_text.dart';
 import 'connection_state.dart';
+import 'egress_approval_state.dart';
 import 'hosts_state.dart';
 import 'models_state.dart';
 import 'notify_state.dart' show appForegroundProvider, callChatProvider, chatAlertsProvider;
@@ -692,6 +693,14 @@ class ChatController extends Notifier<ChatState> {
       unawaited(_sub?.cancel());
       unawaited(_states?.cancel());
     });
+    // Host-side network approvals (egress proxy) show up in whichever chat is
+    // on screen, as ordinary approval cards; keep that list in step.
+    ref.listen(egressApprovalsProvider, (_, _) {
+      if (_client != null) _publish();
+    });
+    ref.listen(currentSessionProvider, (previous, next) {
+      if (_client != null && (previous == sessionId || next == sessionId)) _publish();
+    });
     // Not connected is a screen state (the composer explains it), not an
     // error. What was loaded stays until a new snapshot replaces it.
     _compaction = null;
@@ -1161,6 +1170,16 @@ class ChatController extends Notifier<ChatState> {
   /// "本对话都允许": allows [request] (and anything else pending) once, then
   /// keeps allowing every new approval of this conversation.
   Future<void> allowAll(ApprovalRequest request) async {
+    if (request.eventId.startsWith(EgressApprovalController.eventPrefix)) {
+      final scope = _approvalScope;
+      try {
+        await ref.read(egressApprovalsProvider.notifier).respond(request.eventId, 'allow_always');
+      } catch (e) {
+        if (!ref.mounted || !identical(scope, _approvalScope)) return;
+        _showError(chatError(e, action: appL10n.stateChatApprovalFailed));
+      }
+      return;
+    }
     setAutoApprove(true);
     await _autoAllow(request);
   }
@@ -1336,7 +1355,7 @@ class ChatController extends Notifier<ChatState> {
       resyncing: state.resyncing,
       stopping: running && state.stopping,
       title: _transcript.title,
-      approvals: _pendingApprovalsList(),
+      approvals: _visibleApprovals(),
       questions: _pendingQuestionsList(),
       hasMoreHistory: _transcript.hasMoreHistory,
       loading: false,
@@ -1365,6 +1384,20 @@ class ChatController extends Notifier<ChatState> {
     if (identical(map, _approvalsMap)) return _approvalsList;
     _approvalsMap = map;
     return _approvalsList = map.isEmpty ? const [] : List<ApprovalRequest>.unmodifiable(map.values);
+  }
+
+  /// Engine approvals plus host-originated network approvals (egress proxy),
+  /// the latter shown in the conversation currently on screen.
+  List<ApprovalRequest> _visibleApprovals() {
+    final base = _pendingApprovalsList();
+    if (ref.read(currentSessionProvider) != sessionId) return base;
+    final egress = ref.read(egressApprovalsProvider);
+    if (egress.isEmpty) return base;
+    return List<ApprovalRequest>.unmodifiable([
+      ...base,
+      for (final e in egress)
+        ApprovalRequest(eventId: e.eventId, sessionId: sessionId, toolName: 'network'),
+    ]);
   }
 
   List<UserQuestionRequest> _pendingQuestionsList() {
@@ -2298,6 +2331,16 @@ class ChatController extends Notifier<ChatState> {
 
   Future<void> respond(ApprovalRequest request, ApprovalDecision decision) async {
     final scope = _approvalScope;
+    if (request.eventId.startsWith(EgressApprovalController.eventPrefix)) {
+      try {
+        final wire = decision == ApprovalDecision.reject ? 'deny' : 'allow_once';
+        await ref.read(egressApprovalsProvider.notifier).respond(request.eventId, wire);
+      } catch (e) {
+        if (!ref.mounted || !identical(scope, _approvalScope)) return;
+        _showError(chatError(e, action: appL10n.stateChatApprovalFailed));
+      }
+      return;
+    }
     try {
       await _client?.respondApproval(request, decision);
     } catch (e) {
