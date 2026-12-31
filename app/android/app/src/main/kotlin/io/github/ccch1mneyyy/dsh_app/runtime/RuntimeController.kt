@@ -1148,8 +1148,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                         prefs.edit().putString(K_AVF_FAILED, avfBundledVersion ?: "").apply()
                         log("[dsh-app] AVF launch failed (exit $code${startupError?.let { ": $it" } ?: ""}); starting again with compatible launch", "system")
                         error = null
-                        setPhase(Phase.STARTING)
-                        restartNow("with compatible launch")
+                        scheduleRestart("with compatible launch")
                         return@synchronized
                     }
                     if (startupError != null && !expected && publishStartupFailure(startupError, ownerReleased = true)) {
